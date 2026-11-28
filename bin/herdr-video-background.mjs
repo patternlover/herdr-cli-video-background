@@ -94,7 +94,20 @@ function herdrClientTty() {
     .sort((a, b) => b.pid - a.pid); // most recently started first
   if (clients.length === 0) return null;
   const name = clients[0].ttyName;
+  warnIfNotGhostty(clients[0].pid);
   return name.startsWith("/dev/") ? name : `/dev/${name}`;
+}
+
+// The outer terminal must implement Kitty graphics z-index layers and file
+// transmission; only Ghostty 1.4+ is tested. Warn, do not refuse.
+function warnIfNotGhostty(pid) {
+  try {
+    const env = execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
+    const term = env.match(/\bTERM_PROGRAM=(\S+)/)?.[1];
+    if (term && term.toLowerCase() !== "ghostty") {
+      console.error(`herdr-video-background: herdr runs in ${term}, only Ghostty 1.4+ is tested: the video may not show.`);
+    }
+  } catch {}
 }
 
 function resolveTty(args) {

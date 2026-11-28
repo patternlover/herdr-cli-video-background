@@ -86,6 +86,60 @@ After restarting Ghostty, run the action again (`prefix+b`, then Enter), or
 invoke `patternlover.video-background.resume`: the video is bound to the
 terminal it was started on.
 
+## Your herdr, Ghostty and pi setup
+
+The plugin needs no change to your configuration: with a default herdr, a
+default Ghostty and a default pi the video shows behind the panes and the
+sidebar. A few optional settings make it look better. All of them live in your
+own config files, not in the plugin.
+
+**Rule of thumb:** the video shows only where a cell has the terminal's default
+background. Anything with an explicit background color (herdr panels, pi's
+message and tool boxes, the active tab) stays opaque on purpose, so it stays
+readable.
+
+### herdr
+
+- **Default theme (catppuccin):** panes and sidebar show the video, the tab row
+  keeps its dark band. Tested 2026-11-28 with an empty `config.toml`.
+- **Any theme, tab row and status area over the video too:** add
+
+  ```toml
+  [theme.custom]
+  panel_bg = "reset"
+  ```
+
+  With `theme.name = "terminal"`, `panel_bg = "reset"` makes herdr draw the text
+  on the accent (active tab) with `surface_dim`. If that text looks grey, set
+  `surface_dim` to a dark color, for example `surface_dim = "#17131f"`.
+- **`theme.custom.sidebar_bg`:** if you set it, the sidebar gets that solid
+  background. Remove it to see the video there.
+
+### Ghostty
+
+- `background-opacity` is not needed and can stay at `1`. The video is drawn by
+  Ghostty inside the window, so it also works in native fullscreen.
+- **Thin black strip at the top and left:** that is Ghostty's window padding,
+  which images cannot cover. To remove it:
+
+  ```ini
+  window-padding-x = 0
+  window-padding-y = 0
+  window-padding-balance = false
+  ```
+
+  The bottom and right edges are covered by the player itself, which draws one
+  cell past the grid.
+- Padding changes apply after reloading the config (`cmd+shift+,`). Restart the
+  video afterwards.
+
+### pi and other apps
+
+Nothing to configure. pi's default themes give messages, tool output and code
+blocks their own background, so they stay readable over the video. Plain text
+and the editor sit on the dimmed video. Any other terminal app behaves the same
+way.
+
 ## Settings
 
 Settings live in the plugin config file. Print its path with
@@ -139,3 +193,8 @@ the blur on it looks almost the same.
 - **The video stops after a Ghostty restart.** This is expected: start it again.
 - **Two Ghostty windows with herdr.** The video goes to the herdr client started
   most recently. Pass `--tty /dev/ttysNNN` to choose a window.
+- **"only Ghostty 1.4+ is tested" warning.** herdr runs in another terminal.
+  The video needs Kitty graphics z-index layers and file transmission; without
+  them nothing is drawn.
+- **Colors look washed out.** Lower `target` in the settings (for example `0.07`)
+  for a darker veil, or raise `blur`.

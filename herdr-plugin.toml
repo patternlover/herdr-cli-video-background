@@ -1,6 +1,6 @@
 id = "patternlover.video-background"
 name = "Video Background"
-version = "0.1.0"
+version = "0.2.0"
 min_herdr_version = "0.9.5"
 description = "Play a YouTube video, blurred and dimmed, behind the whole herdr window"
 platforms = ["macos"]
