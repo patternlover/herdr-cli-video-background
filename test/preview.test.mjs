@@ -23,6 +23,14 @@ test('preview fixture covers LOOK and Play without touching configuration', () =
     assert.equal(state.playing, true);
   }
 });
+test('preview fixtures exercise Play/Delete pills, confirmation and moving through the real reducer',()=>{
+  for(const [view,index] of [['actions',0],['delete',4],['confirm',0],['move',3]]) {
+    const s=previewState(view);assert.equal(s.action?.index,index,view);
+    assert.equal(s.action.name,'nebula');assert.equal(s.action.confirm,view==='confirm');
+    assert.equal(!!s.action.move,view==='move');
+    if(view==='move')assert.equal(rows(s).filter(r=>r.name)[1].name,'nebula');
+  }
+});
 test('ANSI preview escapes HTML data and preserves truecolor backgrounds across foreground changes', () => {
   const html = ansiToHtml('\x1b[48;2;58;48;85;38;2;222;224;225m<&>\x1b[38;2;167;152;215m▸\x1b[0mplain');
   assert.equal(html, '<span style="color:rgb(222,224,225);background-color:rgb(58,48,85)">&lt;&amp;&gt;</span><span style="color:rgb(167,152,215);background-color:rgb(58,48,85)">▸</span>plain');
@@ -42,7 +50,7 @@ test('every selected cell retains its background and other rows stay transparent
 test('README mockup is the real 64-column NO_COLOR render', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   const mockup = readme.match(/```text\n([\s\S]*?)\n```/)[1];
-  const actual=render(previewState(), { width: 64, color: false }).replace(/^\n+/, '').split('\n').map(line=>line.trimEnd()).join('\n');
+  const actual=render(previewState('actions'), { width: 64, color: false }).replace(/^\n+/, '').split('\n').map(line=>line.trimEnd()).join('\n');
   assert.equal(mockup, actual);
   assert.ok(readme.includes('![Menu](docs/menu.png)'));
 });

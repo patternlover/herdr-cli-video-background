@@ -1,14 +1,21 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DEFAULTS } from '../lib/config.mjs';
-import { initialState, render, rows } from '../lib/menu-model.mjs';
+import { initialState, reduce, render, rows } from '../lib/menu-model.mjs';
 
 export function previewState(id = 'blur') {
-  const state = initialState({ ...DEFAULTS, presets: {
+  let state = initialState({ ...DEFAULTS, presets: {
     nebula: 'https://youtu.be/nebula', grass: 'https://youtu.be/grass',
     'violet neon': 'https://youtu.be/violet',
   }, last: 'https://youtu.be/nebula' }, { playing: true });
-  state.cursor = rows(state).findIndex(row => row.id === id);
+  const actionView = ['actions','delete','confirm','move'].includes(id);
+  state.cursor = rows(state).findIndex(row => row.id === (actionView ? 'preset:nebula' : id));
+  if (actionView) {
+    const keys = ['enter',...Array(id === 'actions' ? 0 : id === 'move' ? 3 : 4).fill('right')];
+    if (id === 'confirm' || id === 'move') keys.push('enter');
+    if (id === 'move') keys.push('down');
+    for (const key of keys) state = reduce(state,key).state;
+  }
   return state;
 }
 
@@ -64,12 +71,17 @@ export function writePreview() {
     ['look', 'LOOK selected · 64 columns', 'blur', 64],
     ['play', 'Play selected · 64 columns', 'last', 64],
     ['narrow', 'Compact · 36 columns', 'brightness', 36],
-    ['actions', 'Preset actions · 64 columns', 'preset:nebula', 64],
+    ['actions', 'Preset actions · Play · 64 columns', 'actions', 64],
+    ['delete', 'Preset actions · Delete · 64 columns', 'delete', 64],
+    ['confirm', 'Delete confirmation · 64 columns', 'confirm', 64],
+    ['move', 'Move preset · 64 columns', 'move', 64],
+    ['actions-narrow', 'Preset actions · 36 columns', 'actions', 36],
+    ['confirm-narrow', 'Delete confirmation · 36 columns', 'confirm', 36],
+    ['move-narrow', 'Move preset · 36 columns', 'move', 36],
     ['popup', 'herdr popup · 70 × 26', 'blur', 68],
   ];
   const figures = variants.map(([id, label, cursor, width]) => {
     const state = previewState(cursor);
-    if (id === 'actions') state.action = {name:'nebula',index:0,confirm:false};
     const text = popupFrame(state,{width,height:24});
     // An empty span prevents HTML <pre> from discarding the first blank row.
     return `<figure id="${id}"><figcaption>${label}</figcaption><pre aria-label="${label}"><span></span>${ansiToHtml(text)}</pre></figure>`;

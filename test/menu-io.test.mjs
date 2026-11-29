@@ -115,6 +115,32 @@ test('inline input displays the terminal cursor at the prefilled text end',async
     f.input.write('X');assert.match(f.text(),/Preset name: nebulaX/);
   } finally {f.input.write('\x03');await f.done;}
 });
+for(const confirm of [true,false]) test(`Move ${confirm?'commits':'cancels'} only on confirmation, preserving concurrent edits`,async()=>{
+  const f=fixture();
+  try {
+    f.input.write(down.repeat(3)+enter+right.repeat(3)+enter+down);
+    assert.deepEqual(Object.keys(f.cfg().presets),['nebula','grass']);
+    assert.deepEqual(f.cfg().presetOrder,[]);
+    assert.match(f.text(),/↕ /);
+    f.external({fps:60,custom:'keep',presets:{...f.cfg().presets,external:'https://youtu.be/e'}});
+    // Horizontal keys must not reset a draft when the config is reloaded.
+    f.input.write(right+'\x1b[D');
+    if(confirm) f.input.write(enter); else {f.input.write('\x1b');await wait(60);}
+    assert.equal(f.cfg().fps,60);assert.equal(f.cfg().custom,'keep');
+    assert.equal(f.cfg().presets.external,'https://youtu.be/e');
+    assert.deepEqual(f.cfg().presetOrder,confirm?['grass','nebula','external']:[]);
+    assert.deepEqual(f.calls,[]);
+  } finally {f.input.write('\x03');await f.done;}
+});
+test('a concurrently deleted moving preset is not resurrected on commit',async()=>{
+  const f=fixture();
+  try {
+    f.input.write(down.repeat(3)+enter+right.repeat(3)+enter+down);
+    f.external({presets:{grass:'https://youtu.be/g'}});f.input.write(enter);
+    assert.deepEqual(f.cfg().presets,{grass:'https://youtu.be/g'});
+    assert.match(f.text(),/Preset no longer exists/);assert.deepEqual(f.calls,[]);
+  } finally {f.input.write('\x03');await f.done;}
+});
 test('q and removed letters do not close; Escape backs out before closing',async()=>{
   const f=fixture();f.input.write('qjklruds123');
   assert.doesNotMatch(f.text(),/\x1b\[\?1049l/);

@@ -17,7 +17,7 @@ const makeState = () => {
 const runAction = (s,index) => {
   if(s.action) s=reduce(s,'escape').state;
   s=reduce(s,'enter').state;
-  while(s.action.index!==index) s=reduce(s,'right').state;
+  for(let i=0;i<index;i++) s=reduce(s,'right').state;
   return reduce(s,'enter').state;
 };
 const edit = (kind,text) => {const s=makeState(); s.input={kind,name:'1',text}; return reduce(s,'enter');};
@@ -47,10 +47,10 @@ test('compact resize, reorder and delete always render the selected preset',()=>
   let s=makeState();
   for(const height of [20,19,20,18,16,14]) for(const action of [null,'J','delete']) {
     if(action==='J' && rows(s).filter(r=>r.name).at(-1)?.name!==rows(s)[s.cursor].name) {
-      s=runAction(s,4);s=reduce(s,'escape').state;
+      s=runAction(s,3);s=reduce(reduce(s,'down').state,'enter').state;s=reduce(s,'escape').state;
     }
     if(action==='delete') {
-      s=runAction(s,5);s=reduce(reduce(s,'right').state,'enter').state;
+      s=runAction(s,4);s=reduce(reduce(s,'right').state,'enter').state;
     }
     const out=render(s,{height,color:false}); const selected=rows(s)[s.cursor];
     assert.ok(out.split('\n').length<=height,`height ${height}`);
@@ -71,7 +71,7 @@ test('every preset stays visible through 20 -> 19 -> 20 resize and tiny heights'
 });
 
 test('explicit order survives integer-like names, rename, persistence and list',()=>{
-  let s=runAction(makeState(),4);
+  let s=runAction(makeState(),3);s=reduce(reduce(s,'down').state,'enter').state;
   assert.deepEqual(rows(s).filter(r=>r.name).map(r=>r.name),['2','1','a']);
   assert.deepEqual(s.cfg.presetOrder,['2','1','a']);
   s=runAction(s,1); s.input.text='b'; s=reduce(s,'enter').state;

@@ -9,9 +9,11 @@ const state = (n=3, index=0) => {
 };
 const open = (s,k) => {
   s=reduce(s,'enter').state;
-  const target={r:1,u:2,J:4,K:3,d:5}[k];
-  while(s.action.index!==target) s=reduce(s,'right').state;
-  return reduce(s,'enter').state;
+  const target={r:1,u:2,J:3,K:3,d:4}[k];
+  for(let i=0;i<target;i++) s=reduce(s,'right').state;
+  s=reduce(s,'enter').state;
+  if(k==='J' || k==='K') s=reduce(reduce(s,k==='J'?'down':'up').state,'enter').state;
+  return s;
 };
 const edit = (s,k,text) => { const a=open(s,k); a.input.text=text; return reduce(a,'enter'); };
 test('rename is prefilled, cancellable, trimmed, ordered and preserves playing labels by URL',()=>{
@@ -54,9 +56,9 @@ test('preset URL edit normalizes, validates, cancels and never restarts playback
 test('action reorder follows cursor and modified arrows are ignored',()=>{
   assert.deepEqual(decodeKeys('\x1b[1;2B\x1b[1;2A'),[]);
   const moved=open(state(),'J');
-  assert.deepEqual(Object.keys(moved.cfg.presets),['video1','video0','video2']);
+  assert.deepEqual(moved.cfg.presetOrder,['video1','video0','video2']);
   assert.equal(rows(moved)[moved.cursor].name,'video0');
-  assert.deepEqual(Object.keys(open(state(3,1),'K').cfg.presets),['video1','video0','video2']);
+  assert.deepEqual(open(state(3,1),'K').cfg.presetOrder,['video1','video0','video2']);
 });
 test('preset footer uses the same accented keys as all other rows',()=>{
   const out=render(state(),{width:64,color:false});

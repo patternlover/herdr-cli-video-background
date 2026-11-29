@@ -2,8 +2,9 @@
 
 ![Menu](docs/menu.png)
 
-Single-frame menu, inline preset actions, clamped LOOK controls, layout,
-popup deadlines, concurrent edits and isolated PTY rendering verified: 2026-11-29.
+Single-frame menu, minimal preset pills, cancellable move mode, clamped LOOK
+controls, layout, popup deadlines and concurrent edits verified: 2026-11-29.
+Preset previews visually checked at 36 and 64 columns; no live player started.
 Playback and the live popup were checked in herdr 0.9.5 with Ghostty 1.4.0 on
 2026-11-29; `docs/menu.png` is a screenshot of the real popup.
 
@@ -83,22 +84,25 @@ arrow-navigable popup:
     Stop
 
   PRESETS  ───────────────────────────────────────────────────
-    nebula  ●
+  ▸ nebula  ●
+    └  Play  Rename  URL  Move  Delete
     grass
     violet neon
     Save current as preset…
 
   LOOK  ──────────────────────────────────────────────────────
     Quality       ‹ 1080p         ›
-  ▸ Blur          ‹ ■■■■□□□□    4 ›
+    Blur          ‹ ■■■■□□□□    4 ›
     Brightness    ‹ ■■□□□□□□  10% ›
     Frame rate    ‹ 30 fps        ›
 
-  ↑↓ move   ←→ change   ⏎ select   esc close
+  ↑↓ move   ←→ change   ⏎ select   esc back
 ```
 
 herdr draws the single rounded frame and its **Video background** title;
-the mockup above is the actual 64-column popup content, without that outer frame.
+the mockup above is the actual 64-column NO_COLOR render with Play selected
+in the open preset bar, without that outer frame (verified 2026-11-29).
+Color mode uses a lavender pill for the chosen action and muted red for Delete.
 
 - `↑`/`↓` move between selectable rows, wrapping at the ends.
   `⏎` selects. `Esc` goes back in a sub-mode, otherwise closes.
@@ -107,19 +111,24 @@ the mockup above is the actual 64-column popup content, without that outer frame
   with **Save current as preset…**. Last-video actions are disabled until a
   video has been played.
 - `⏎` on a preset opens an action bar directly below it:
-  **Play · Rename · Edit URL · Move up · Move down · Delete**.
+  **Play · Rename · URL · Move · Delete**.
   `←`/`→` choose an action, `⏎` runs it, `Esc` closes the bar.
-  Play is preselected, so `⏎` twice plays. Rename and Edit URL open a
+  Play is preselected, so `⏎` twice plays. Rename and URL open a
   prefilled inline input: `⏎` saves, `Esc` cancels back to the bar. Names are trimmed,
   non-empty, at most 24 characters and unique (case-insensitive); `__proto__`,
   `constructor` and `prototype` are reserved. URLs accept
   HTTP(S), or `youtube.com` / `youtu.be` without a scheme. Errors keep the editor
   open. Saving a URL does not restart playback: choose Play to start it.
-- Move up/down saves immediately and keeps the bar on the moved preset.
-  Impossible moves are dimmed and skipped. Delete opens
-  **Delete <name>? · Cancel · Delete**, with Cancel preselected;
-  `←`/`→` choose, `⏎` confirms, `Esc` returns to the bar.
-  Narrow bars abbreviate Edit URL / Move up / Move down to URL / Up / Down.
+- **Move** enters a live reorder mode: `↕` marks the preset, `↑`/`↓` move it
+  without wrapping. `⏎` saves the new order; `Esc` restores the original order
+  without saving. Both return to the action bar. The footer becomes
+  `↑↓ move   ⏎ done   esc cancel`; `←`/`→` do nothing in this mode.
+- **Delete** replaces the bar with **Delete <name>? · Cancel · Delete**,
+  with Cancel preselected. `←`/`→` choose, `⏎` confirms, `Esc` returns to the bar.
+  The bar stays one row below the highlighted preset, with a dim `└` connector.
+  Action labels keep their columns when selection changes. Narrow bars remove
+  connector spacing first, shorten Rename to Name, then tighten the gaps;
+  confirmation keeps both choices and shortens only the preset name if needed.
 - In **LOOK**, `←`/`→` change values and stop at either end (no wrap).
   `⏎` does nothing. Settings save immediately. While playing, changes restart the
   video once, 600 ms after the last change, from the beginning.
@@ -130,9 +139,10 @@ the mockup above is the actual 64-column popup content, without that outer frame
   from 26 to 40 rows, reserving space for the action bar and herdr's border.
   Only presets scroll, with dim `↑ N more` / `↓ N more` indicators;
   the selected preset and its bar stay visible together. Short windows remove
-  decoration before actions. The footer always uses the same four keys;
-  sub-modes change only `esc close` to `esc back`. At narrow widths the
-  42-column footer is clipped rather than reflowed. Set `NO_COLOR` for plain text.
+  decoration before actions. The footer uses the same four keys;
+  sub-modes show `esc back`, except Move with its shorter done/cancel hints.
+  At narrow widths the 42-column footer is clipped rather than reflowed.
+  Set `NO_COLOR` for plain text.
   If the socket API is unavailable, opening falls back to the manifest's 70×26
   popup. Socket requests have a two-second absolute deadline; the CLI fallback
   is also limited to two seconds and reports a failure instead of hanging.
@@ -143,9 +153,9 @@ the mockup above is the actual 64-column popup content, without that outer frame
 
 | Keys | Action |
 | --- | --- |
-| `↑`/`↓` | Move between menu rows |
+| `↑`/`↓` | Move between menu rows; reorder a preset in Move mode |
 | `←`/`→` | Change LOOK value; choose preset action or deletion option |
-| `⏎` | Activate VIDEO/save row; open preset bar; run action; save input |
+| `⏎` | Activate VIDEO/save row; open preset bar; run action; save input or order |
 | `Esc` | Back/cancel in a sub-mode, otherwise close |
 
 `prefix+shift+b` stops the video without opening the menu.
@@ -273,16 +283,19 @@ Generate the colored menu preview without starting herdr or the player:
 node scripts/render-preview.mjs
 ```
 
-Open `docs/menu-preview.html`: it includes LOOK, Play and preset-action views
-at 64 columns, a 36-column compact view and the centered 70×26 popup.
+Open `docs/menu-preview.html`: it includes LOOK, Play, preset actions (Play or
+Delete selected), delete confirmation and move mode at 64 columns, compact
+36-column views and the centered 70×26 popup.
 The preview adds herdr-style rounded chrome (#768186 border, #a798d7 title)
 around the real content; the menu itself does not draw a frame. The preview
 converts the actual ANSI output to HTML; the dark green gradient only mimics
 the video background. Install JetBrains Mono (or JetBrainsMono Nerd Font)
 for the reference typography.
 
-`docs/menu.png` is a screenshot of the real popup. Use `?view=look`, `?view=play`, `?view=actions`, `?view=narrow`
-or `?view=popup` in the HTML to inspect the updated views.
+`docs/menu.png` remains the unchanged screenshot of the real popup. Use
+`?view=actions`, `?view=delete`, `?view=confirm` or `?view=move` to inspect the
+preset modes. Compact variants: `?view=actions-narrow`, `?view=confirm-narrow`,
+`?view=move-narrow`. The original `look`, `play`, `narrow` and `popup` views remain.
 The README mockup is checked against the real NO_COLOR render by the tests.
 
 ## Cost
