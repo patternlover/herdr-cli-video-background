@@ -83,6 +83,11 @@ test('runtime directory symlink is refused before process access', async () => {
   await assert.rejects(control.start('https://youtu.be/new',['--tty',tty],f.options), /runtime directory/i);
   assert.deepEqual(f.calls,[]);
 });
+test('runtime directory left at 0755 by v0.x is tightened to 0700, not refused', async () => {
+  const f = fixture(); rmSync(runtimeDir,{recursive:true,force:true}); mkdirSync(runtimeDir,{mode:0o755});
+  await control.start('https://youtu.be/new',['--tty',tty],f.options).catch(() => {});
+  assert.equal(statSync(runtimeDir).mode & 0o777, 0o700);
+});
 test('pid symlink is never followed on write', async () => {
   const f = fixture(); const target = join(root,'untouched'); writeFileSync(target,'keep'); symlinkSync(target,file);
   await assert.rejects(control.start('https://youtu.be/new',['--tty',tty],f.options));
