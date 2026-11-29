@@ -13,7 +13,7 @@ function fixture({ playing = true, fail = false, start } = {}) {
   const controls = {resolveTty:() => '/fake/tty',status:() => ({playing}),start:start ?? (async input => { calls.push(input); if (fail) throw Error('test failure'); return {url:cfg.last}; }),stop:async () => {playing = false;}};
   const config = {loadConfig:() => structuredClone(cfg),saveConfig:value => {cfg = structuredClone(value);}};
   const done = menu({input,output,controls,config,delay:40});
-  return { input, calls, done, text:() => text, cfg:() => cfg };
+  return { input, calls, done, text:() => text, cfg:() => cfg, external:update => {cfg={...cfg,...update};} };
 }
 for (const close of ['q','SIGTERM','SIGHUP']) test(`close ${close} aborts an in-flight restart and suppresses late error notes`, async () => {
   let release, entered;
@@ -72,4 +72,40 @@ test('I/O errors are visible and terminal still restores', async () => {
   assert.match(f.text(),/Error: test failure/);
   f.input.write('\x03'); await f.done;
   assert.equal(f.input.isRaw,false);
+});
+
+test('preset writes reload config and preserve edits made while input was open',async()=>{
+  const f=fixture();
+  f.input.write('jjjr');
+  f.external({fps:60,custom:'keep',last:'https://youtu.be/external',presets:{...f.cfg().presets,external:'https://youtu.be/e'}});
+  f.input.write('X\r');
+  assert.equal(f.cfg().fps,60); assert.equal(f.cfg().custom,'keep');
+  assert.equal(f.cfg().last,'https://youtu.be/external');
+  assert.equal(f.cfg().presets.external,'https://youtu.be/e');
+  assert.equal(f.cfg().presets.nebulaX,'https://youtu.be/n');
+  assert.deepEqual(f.calls,[]);
+  f.input.write('q'); await f.done;
+});
+test('inline validation stays visibly an error and URL save never starts playback',async()=>{
+  const f=fixture(); f.input.write('jjjr');
+  f.input.write('\x7f'.repeat(6)+'\r');
+  assert.match(f.text(),/Name cannot be empty/);
+  const frame=f.text().split('\x1b[H').at(-1);
+  if(!Object.hasOwn(process.env,'NO_COLOR')) assert.match(frame,/38;2;230;120;120/);
+  f.input.write('\x1b'); await wait(60);
+  f.input.write('u'+'\x7f'.repeat(18)+'youtu.be/changed\r');
+  assert.equal(f.cfg().presets.nebula,'https://youtu.be/changed');
+  assert.deepEqual(f.calls,[]);
+  f.input.write('q'); await f.done;
+});
+
+test('inline input displays the terminal cursor at the prefilled text end',async()=>{
+  const f=fixture();
+  try {
+    f.input.write('jjjr');
+    const frame=f.text().split('\x1b[H').at(-1);
+    assert.match(frame,/\x1b\[\d+;\d+H\x1b\[\?25h$/);
+    f.input.write('X');
+    assert.match(f.text(),/Preset name: nebulaX/);
+  } finally { f.input.write('\x03'); await f.done; }
 });

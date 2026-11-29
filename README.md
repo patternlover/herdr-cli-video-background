@@ -2,8 +2,9 @@
 
 ![Menu](docs/menu.png)
 
-Menu layout, process-control regressions and configuration verified: 2026-11-29.
-Playback was not re-tested in this update.
+Menu layout, preset management, popup socket protocol, process-control regressions
+and configuration verified: 2026-11-29. Playback and live popup opening were not
+re-tested in this update.
 
 A [herdr](https://herdr.dev) plugin that plays a YouTube video, blurred and
 dimmed, as the background of the whole herdr window: behind every pane, split,
@@ -102,17 +103,41 @@ arrow-navigable popup:
   `Enter` confirms and `Esc` cancels. The same input is used to name a preset
   with **Save current as preset…**. Last-video actions are disabled until a
   video has been played.
-- Select a preset to play it. `d` on a preset asks for deletion: `y` confirms,
-  `n` or `Esc` cancels. `1`–`9` play preset N directly; `s` stops.
+- Select a preset to play it. On a preset, `r` renames it and `u` edits its URL
+  in a prefilled inline input: `Enter` saves, `Esc` cancels. Names are trimmed,
+  non-empty, at most 24 characters and unique (case-insensitive). URLs accept
+  HTTP(S), or `youtube.com` / `youtu.be` without a scheme. Errors keep the editor
+  open. Saving a URL does not restart playback: press `Enter` to play it.
+- `d` on a preset asks for deletion: `y` confirms, `n` or `Esc` cancels.
+  `J`/`K` or `Shift+↓`/`Shift+↑` move it down/up; selection follows it.
+  Changes save immediately. `1`–`9` play preset N in the saved order; `s` stops.
 - In **LOOK**, `←`/`→` or `h`/`l` change values; `Enter` steps forward.
   Values wrap. Settings save immediately. While playing, changes restart the
   video once, 600 ms after the last change, from the beginning.
 - Status, the current preset dot and feedback appear in the box. Long names
   and URLs are shortened. The menu centers itself, caps its width at 60 columns
-  (minimum 40) and scrolls to keep the selected row visible in short popups.
-  Set `NO_COLOR` for plain box text.
+  (minimum 40). The outer popup is 70 columns wide; its height grows with the
+  preset count from 26 to 40 rows. Only the preset list scrolls when needed,
+  with dim `↑ N more` / `↓ N more` indicators; VIDEO, LOOK and the footer stay
+  visible. Preset rows have a contextual footer, abbreviated at narrow widths.
+  Set `NO_COLOR` for plain box text. If the socket API is unavailable, opening
+  falls back to the manifest's 70×26 popup.
 - The first frame appears after about 10 seconds, while yt-dlp starts the
   stream. The video plays muted.
+
+### Menu shortcuts
+
+| Keys | Action |
+| --- | --- |
+| `↑`/`↓`, `j`/`k` | Move selection |
+| `Enter` | Play/select; save inline input |
+| `←`/`→`, `h`/`l` | Change LOOK setting |
+| `r`, `u` | Rename / edit URL of selected preset |
+| `d`, then `y`/`n` | Delete selected preset / cancel |
+| `J`/`K`, `Shift+↓`/`Shift+↑` | Move selected preset down/up |
+| `1`–`9`, `s` | Play preset N / stop |
+| `Esc` | Cancel input, otherwise close |
+| `q`, `Ctrl+C` | Close (`q` is text during input) |
 
 `prefix+shift+b` stops the video without opening the menu.
 

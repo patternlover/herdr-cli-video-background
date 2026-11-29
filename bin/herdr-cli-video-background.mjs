@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { PLUGIN_ID, CHOICES, configFile, loadConfig, saveConfig, setSetting } from "../lib/config.mjs";
+import { CHOICES, configFile, loadConfig, saveConfig, setSetting } from "../lib/config.mjs";
+import { openMenu } from "../lib/popup.mjs";
 import { start, stop, runningPid, resolveTty, resolveUrl, logFile, applyIfPlaying } from "../lib/control.mjs";
 import { menu } from "../lib/menu.mjs";
 const HELP = `herdr-cli-video-background - YouTube video behind the whole herdr window
@@ -66,10 +66,7 @@ async function main() {
       return;
     }
     case "open-menu": {
-      const herdr = process.env.HERDR_BIN_PATH ?? "herdr";
-      execFileSync(herdr, ["plugin", "pane", "open", "--plugin", PLUGIN_ID, "--entrypoint", "menu"], {
-        stdio: "inherit",
-      });
+      await openMenu({presetCount:Object.keys(loadConfig().presets).length});
       return;
     }
     case "save": {
