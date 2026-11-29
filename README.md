@@ -1,4 +1,8 @@
-# herdr-video-background
+# herdr-cli-video-background
+
+![Menu](docs/menu.png)
+
+Menu and configuration verified: 2026-11-29. Playback was not re-tested in this update.
 
 A [herdr](https://herdr.dev) plugin that plays a YouTube video, blurred and
 dimmed, as the background of the whole herdr window: behind every pane, split,
@@ -37,12 +41,12 @@ ffmpeg 9.1 and yt-dlp 2026.11.23.
 ## Install
 
 ```sh
-herdr plugin install patternlover/herdr-video-background
+herdr plugin install patternlover/herdr-cli-video-background
 ```
 
 This is a private repository: you need read access, and `git` must be able to
 clone it (for example through `gh auth login`). To work on a local checkout,
-use `herdr plugin link /path/to/herdr-video-background` instead.
+use `herdr plugin link /path/to/herdr-cli-video-background` instead.
 
 Add two keybindings to `~/.config/herdr/config.toml`:
 
@@ -50,13 +54,13 @@ Add two keybindings to `~/.config/herdr/config.toml`:
 [[keys.command]]
 key = "prefix+b"
 type = "plugin_action"
-command = "patternlover.video-background.pick"
+command = "patternlover.cli-video-background.menu"
 description = "video background: menu"
 
 [[keys.command]]
 key = "prefix+shift+b"
 type = "plugin_action"
-command = "patternlover.video-background.stop"
+command = "patternlover.cli-video-background.stop"
 description = "video background: stop"
 ```
 
@@ -64,30 +68,48 @@ Then run `herdr server reload-config`.
 
 ## Use
 
-Press `prefix+b` (with the default prefix, `ctrl+b` then `b`). A small menu
-opens; every action is one key:
+Press `prefix+b` (with the default prefix, `ctrl+b` then `b`) to open the
+arrow-navigable popup:
 
 ```text
-Video background  ▶ nebula
-
-  enter  play last video          u  play a YouTube URL
-  1      nebula
-  2      grass
-  s      stop                     a  save last video as preset
-                                  d  delete a preset
-
-  q  quality    1080p     b  blur   4
-  l  brightness 10%       f  fps    30
-  (uppercase goes back: Q B L F)
-
-  esc / x  close
+╭─ Video background ───────────────────────╮
+│  ● Playing  nebula       1080p · 30 fps  │
+│                                          │
+│  VIDEO                                   │
+│ ▸ Play last video              nebula    │
+│   Play YouTube URL…                      │
+│   Stop                                   │
+│                                          │
+│  PRESETS                                 │
+│   nebula                          ●      │
+│   grass                                  │
+│   Save current as preset…                │
+│                                          │
+│  LOOK                                    │
+│   Quality       ‹ 1080p ›                │
+│   Blur          ‹ ■■■■□□□□  4 ›          │
+│   Brightness    ‹ ■■□□□□□□  10% ›        │
+│   Frame rate    ‹ 30 fps ›               │
+│                                          │
+│  ↑↓ move   ←→ change   ⏎ select   esc    │
+╰──────────────────────────────────────────╯
 ```
 
-- `u` asks for a YouTube URL, `1`-`9` play a saved preset, `enter` plays the
-  last video again.
-- `q`, `b`, `l`, `f` step through quality, blur, brightness and frame rate;
-  the uppercase key steps back. If a video is playing it restarts with the new
-  setting (it starts again from the beginning).
+- `↑`/`↓` or `j`/`k` move between selectable rows, wrapping at the ends.
+  `Enter` selects. `Esc`, `q` or `Ctrl+C` closes (`q` is text during input).
+- Select **Play YouTube URL…** to type or paste a URL. `Backspace` edits,
+  `Enter` confirms and `Esc` cancels. The same input is used to name a preset
+  with **Save current as preset…**. Last-video actions are disabled until a
+  video has been played.
+- Select a preset to play it. `d` on a preset asks for deletion: `y` confirms,
+  `n` or `Esc` cancels. `1`–`9` play preset N directly; `s` stops.
+- In **LOOK**, `←`/`→` or `h`/`l` change values; `Enter` steps forward.
+  Values wrap. Settings save immediately. While playing, changes restart the
+  video once, 600 ms after the last change, from the beginning.
+- Status, the current preset dot and feedback appear in the box. Long names
+  and URLs are shortened. The menu centers itself, caps its width at 60 columns
+  (minimum 40) and scrolls to keep the selected row visible in short popups.
+  Set `NO_COLOR` for plain box text.
 - The first frame appears after about 10 seconds, while yt-dlp starts the
   stream. The video plays muted.
 
@@ -97,12 +119,12 @@ Everything also works from a shell, run from the plugin root (the
 `plugin_root` field of `herdr plugin list`):
 
 ```sh
-node bin/herdr-video-background.mjs start 'https://www.youtube.com/watch?v=FQoNuiPV4Qo'
-node bin/herdr-video-background.mjs save nebula      # save the last video as a preset
-node bin/herdr-video-background.mjs start nebula
-node bin/herdr-video-background.mjs set quality 1440p
-node bin/herdr-video-background.mjs set brightness 7%
-node bin/herdr-video-background.mjs stop
+node bin/herdr-cli-video-background.mjs start 'https://www.youtube.com/watch?v=FQoNuiPV4Qo'
+node bin/herdr-cli-video-background.mjs save nebula  # save last video as a preset
+node bin/herdr-cli-video-background.mjs start nebula
+node bin/herdr-cli-video-background.mjs set quality 1440p
+node bin/herdr-cli-video-background.mjs set brightness 7%
+node bin/herdr-cli-video-background.mjs stop
 ```
 
 `help` lists every command.
@@ -167,7 +189,7 @@ way.
 ## Settings
 
 Settings live in the plugin config file. Print its path with
-`node bin/herdr-video-background.mjs config`:
+`node bin/herdr-cli-video-background.mjs config`:
 
 ```json
 {
@@ -183,14 +205,26 @@ Settings live in the plugin config file. Print its path with
 
 | Key | Menu | Values | Meaning |
 | --- | --- | --- | --- |
-| `width` | `q` quality | 720p, 1080p, 1440p, 4K | Frame size. The source stream follows it. 720p costs about half of 1080p; with blur on they look almost the same. |
-| `blur` | `b` | off, 2, 4, 6, 8 | Blur radius in frame pixels. |
-| `target` | `l` brightness | 5% to 20% | How bright the video is kept. Lower is darker and more readable. |
-| `fps` | `f` | 24, 30, 60 | Frames per second sent to the terminal. |
+| `width` | Quality | 720p, 1080p, 1440p, 4K | Frame size. The source stream follows it. 720p costs about half of 1080p; with blur on they look almost the same. |
+| `blur` | Blur | off, 2, 4, 6, 8 | Blur radius in frame pixels. |
+| `target` | Brightness | 5% to 20% | How bright the video is kept. Lower is darker and more readable. |
+| `fps` | Frame rate | 24, 30, 60 | Frames per second sent to the terminal. |
 | `minDim`, `maxDim` | file only | 0 to 1 | Limits for the veil opacity. |
 
-The menu and `set` restart a playing video so changes apply at once. Edits
-to the file apply to the next video you start.
+The menu debounces restarts by 600 ms; `set` restarts a playing video immediately.
+Edits to the file apply to the next video you start.
+
+The config normally lives at
+`~/.config/herdr/plugins/config/patternlover.cli-video-background/config.json`.
+`HERDR_PLUGIN_CONFIG_DIR` overrides the directory. On first load, if the new
+file is missing, the old `patternlover.video-background/config.json` is copied
+first, or `~/.config/herdr-video-background/config.json` as a fallback. Existing
+new config files are never overwritten by migration.
+
+## Development
+
+No npm dependencies. Run `npm test` (Node.js 20+). The player in `lib/player.mjs`
+is separate from the pure menu model and injected menu I/O tests.
 
 ## Cost
 

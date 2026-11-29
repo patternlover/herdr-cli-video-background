@@ -1,32 +1,32 @@
-id = "patternlover.video-background"
-name = "Video Background"
-version = "0.3.0"
+id = "patternlover.cli-video-background"
+name = "CLI Video Background"
+version = "1.0.0"
 min_herdr_version = "0.9.5"
-description = "Play a YouTube video, blurred and dimmed, behind the whole herdr window"
+description = "Play a YouTube video, blurred and dimmed, behind the whole herdr window (terminal / command line)"
 platforms = ["macos"]
 
 [[actions]]
-id = "pick"
+id = "menu"
 title = "Video background: menu"
 contexts = ["workspace"]
-command = ["node", "bin/herdr-video-background.mjs", "open-picker"]
+command = ["node", "bin/herdr-cli-video-background.mjs", "open-menu"]
 
 [[actions]]
 id = "stop"
 title = "Video background: stop"
 contexts = ["workspace"]
-command = ["node", "bin/herdr-video-background.mjs", "stop"]
+command = ["node", "bin/herdr-cli-video-background.mjs", "stop"]
 
 [[actions]]
 id = "resume"
 title = "Video background: play last video"
 contexts = ["workspace"]
-command = ["node", "bin/herdr-video-background.mjs", "start", "--last"]
+command = ["node", "bin/herdr-cli-video-background.mjs", "start", "--last"]
 
 [[panes]]
-id = "picker"
+id = "menu"
 title = "Video background"
 placement = "popup"
 width = 70
 height = 26
-command = ["node", "bin/herdr-video-background.mjs", "menu"]
+command = ["node", "bin/herdr-cli-video-background.mjs", "menu"]
