@@ -4,17 +4,34 @@ import { PassThrough } from 'node:stream';
 import { menu } from '../lib/menu.mjs';
 import { DEFAULTS } from '../lib/config.mjs';
 const wait = ms => new Promise(r => setTimeout(r,ms));
-function fixture({ playing = true, fail = false } = {}) {
+function fixture({ playing = true, fail = false, start } = {}) {
   const input = new PassThrough(); input.setRawMode = value => { input.isRaw = value; };
   const output = new PassThrough(); output.columns = 60; output.rows = 26;
   let text = ''; output.on('data',d => { text += d; });
   let cfg = {...DEFAULTS,presets:{nebula:'https://youtu.be/n',grass:'https://youtu.be/g'},last:'https://youtu.be/n'};
   const calls = [];
-  const controls = {resolveTty:() => '/fake/tty',status:() => ({playing}),start:async input => { calls.push(input); if (fail) throw Error('test failure'); return {url:cfg.last}; },stop:async () => {playing = false;}};
+  const controls = {resolveTty:() => '/fake/tty',status:() => ({playing}),start:start ?? (async input => { calls.push(input); if (fail) throw Error('test failure'); return {url:cfg.last}; }),stop:async () => {playing = false;}};
   const config = {loadConfig:() => structuredClone(cfg),saveConfig:value => {cfg = structuredClone(value);}};
   const done = menu({input,output,controls,config,delay:40});
   return { input, calls, done, text:() => text, cfg:() => cfg };
 }
+for (const close of ['q','SIGTERM','SIGHUP']) test(`close ${close} aborts an in-flight restart and suppresses late error notes`, async () => {
+  let release, entered;
+  const ready = new Promise(r => { entered = r; });
+  const gate = new Promise(r => { release = r; });
+  let spawned = false, signal;
+  const f = fixture({start:async (_input,args,options) => {
+    assert.deepEqual(args,['--tty','/fake/tty']); signal = options?.signal;
+    entered(); await gate;
+    if (!signal?.aborted) spawned = true;
+    throw Error('late restart failure');
+  }});
+  f.input.write('\x1b[A\x1b[C'); await ready;
+  if (close === 'q') f.input.write('q'); else process.emit(close);
+  const restored = f.text(); release(); await f.done;
+  assert.equal(signal?.aborted,true); assert.equal(spawned,false);
+  assert.equal(f.text(),restored);
+});
 test('I/O debounces multiple LOOK changes into one restart and restores terminal', async () => {
   const f = fixture();
   // Up wraps from Play last to Frame rate.

@@ -2,7 +2,8 @@
 
 ![Menu](docs/menu.png)
 
-Menu layout and configuration verified: 2026-11-29. Playback was not re-tested in this update.
+Menu layout, process-control regressions and configuration verified: 2026-11-29.
+Playback was not re-tested in this update.
 
 A [herdr](https://herdr.dev) plugin that plays a YouTube video, blurred and
 dimmed, as the background of the whole herdr window: behind every pane, split,
@@ -240,7 +241,8 @@ for the reference typography.
 
 `docs/menu.png` is the `?view=look` preview captured at a 572×426 CSS-pixel
 viewport with a device scale factor of 2 (1144×852 PNG), including a small
-margin. Use `?view=play`, `?view=narrow` or `?view=popup` for the other views.
+margin. Only `docs/menu.png` and `docs/menu-preview.html` are retained;
+use `?view=play`, `?view=narrow` or `?view=popup` in the HTML for the other views.
 The README mockup is checked against the real NO_COLOR render by the tests.
 
 ## Cost

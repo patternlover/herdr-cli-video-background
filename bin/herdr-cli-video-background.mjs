@@ -60,8 +60,9 @@ async function main() {
     case "set": {
       const [name, value] = args;
       if (!name || value === undefined) throw new Error(`usage: set <${Object.keys(CHOICES).join("|")}> <value>`);
+      const ttyPath = resolveTty(args);
       console.log(`${name}: ${setSetting(name, value)}`);
-      await applyIfPlaying();
+      await applyIfPlaying(ttyPath);
       return;
     }
     case "open-menu": {

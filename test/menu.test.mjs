@@ -138,6 +138,19 @@ test('reducer does not mutate its input', () => {
   const s = at('blur',true); const snapshot = structuredClone(s);
   reduce(s,'right'); assert.deepEqual(s,snapshot);
 });
+test('corrupt legacy JSON is skipped without copying it or overwriting new config', () => {
+  const home = mkdtempSync(join(tmpdir(), 'video-corrupt-'));
+  const options = {home, env:{}, queryHerdr:false};
+  try {
+    const old = join(home,'.config/herdr/plugins/config/patternlover.video-background/config.json');
+    mkdirSync(join(old,'..'),{recursive:true}); writeFileSync(old,'{corrupt');
+    assert.equal(loadConfig(options).last,null);
+    assert.throws(() => readFileSync(configFile(options)), /ENOENT/);
+    mkdirSync(join(configFile(options),'..'),{recursive:true});
+    writeFileSync(configFile(options),JSON.stringify({last:'existing'}));
+    assert.equal(loadConfig(options).last,'existing');
+  } finally { rmSync(home,{recursive:true,force:true}); }
+});
 test('config migrates old plugin then fallback, never overwrites new config', () => {
   const home = mkdtempSync(join(tmpdir(), 'video-config-'));
   const options = { home, env: {}, queryHerdr: false };
