@@ -33,7 +33,9 @@ Usage:
   herdr-video-background start --last         play the last video again
   herdr-video-background stop                 stop the video
   herdr-video-background status               show what is playing
-  herdr-video-background pick                 interactive picker (used by the popup)
+  herdr-video-background menu                 one-key menu (the prefix+b popup)
+  herdr-video-background set <name> <value>   quality 720p|1080p|1440p|4K, blur 0-8,
+                                              brightness 5%-20%, fps 24|30|60
   herdr-video-background save <name> [url]    save a preset (default: last video)
   herdr-video-background rm <name>            delete a preset
   herdr-video-background list                 list presets
@@ -188,26 +190,125 @@ async function start(input, args) {
 }
 
 // --- commands ---------------------------------------------------------------
-async function pick() {
+// --- settings: each one has a short list of sensible values to cycle through -----
+const CHOICES = {
+  quality: { key: "width", values: [1280, 1920, 2560, 3840], label: (v) => ({ 1280: "720p", 1920: "1080p", 2560: "1440p", 3840: "4K" })[v] ?? `${v}px` },
+  blur: { key: "blur", values: [0, 2, 4, 6, 8], label: (v) => (v === 0 ? "off" : String(v)) },
+  brightness: { key: "target", values: [0.05, 0.07, 0.1, 0.14, 0.2], label: (v) => `${Math.round(v * 100)}%` },
+  fps: { key: "fps", values: [24, 30, 60], label: String },
+};
+
+function cycle(cfg, name, step = 1) {
+  const { key, values } = CHOICES[name];
+  const i = values.indexOf(cfg[key]);
+  cfg[key] = values[(i < 0 ? 0 : i + step + values.length) % values.length];
+}
+
+function setSetting(name, raw) {
   const cfg = loadConfig();
-  const names = Object.keys(cfg.presets);
-  console.log("Video background\n");
-  names.forEach((n, i) => console.log(`  ${i + 1}) ${n}  ${cfg.presets[n]}`));
-  if (cfg.last) console.log(`\n  Enter = last video  ${cfg.last}`);
-  console.log("  s = stop   q = cancel\n");
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await rl.question("URL, number or preset name: ")).trim();
-  rl.close();
-  if (answer === "q") return;
-  if (answer === "s") {
-    await stop(resolveTty([]));
-    return;
+  const choice = CHOICES[name];
+  if (!choice) throw new Error(`unknown setting: ${name} (${Object.keys(CHOICES).join(", ")})`);
+  const byLabel = choice.values.find((v) => choice.label(v).toLowerCase() === String(raw).toLowerCase());
+  const value = byLabel ?? Number(raw);
+  if (!Number.isFinite(value)) throw new Error(`bad value for ${name}: ${raw}`);
+  cfg[choice.key] = value;
+  saveConfig(cfg);
+  return choice.label(value);
+}
+
+// Restart the running video so a new setting applies now.
+async function applyIfPlaying() {
+  const ttyPath = resolveTty([]);
+  if (runningPid(ttyPath)) await start("--last", []);
+}
+
+// One-key menu for the herdr popup. Everything the plugin can do is one key away.
+async function menu() {
+  const ask = async (q) => {
+    process.stdin.setRawMode?.(false);
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    const a = (await rl.question(q)).trim();
+    rl.close();
+    return a;
+  };
+  let note = "";
+  for (;;) {
+    const cfg = loadConfig();
+    const names = Object.keys(cfg.presets);
+    const playing = runningPid(resolveTty([]));
+    const current = playing
+      ? names.find((n) => cfg.presets[n] === cfg.last) ?? cfg.last
+      : "stopped";
+    const s = (name) => CHOICES[name].label(cfg[CHOICES[name].key]);
+    const lines = [
+      `\x1b[1mVideo background\x1b[0m  ${playing ? "▶" : "■"} ${current}`,
+      "",
+      "  enter  play last video          u  play a YouTube URL",
+      ...names.slice(0, 9).map((n, i) => `  ${i + 1}      ${n}`),
+      "  s      stop                     a  save last video as preset",
+      "                                  d  delete a preset",
+      "",
+      `  q  quality    ${s("quality").padEnd(8)}  b  blur   ${s("blur")}`,
+      `  l  brightness ${s("brightness").padEnd(8)}  f  fps    ${s("fps")}`,
+      "  (uppercase goes back: Q B L F)",
+      "",
+      "  esc / x  close",
+      note ? `\n  ${note}` : "",
+    ];
+    process.stdout.write(`\x1b[2J\x1b[H${lines.join("\n")}\n`);
+    note = "";
+
+    process.stdin.setRawMode?.(true);
+    process.stdin.resume();
+    const key = await new Promise((r) => process.stdin.once("data", (d) => r(d.toString())));
+    process.stdin.setRawMode?.(false);
+    process.stdin.pause();
+
+    try {
+      if (key === "\x1b" || key === "x" || key === "\x03") return;
+      if (key === "\r" || key === "\n") {
+        await start("--last", []);
+        note = "playing, first frame in ~10s";
+      } else if (key === "u") {
+        const url = await ask("\n  YouTube URL: ");
+        if (url) {
+          await start(url, []);
+          note = "playing, first frame in ~10s";
+        }
+      } else if (/^[1-9]$/.test(key) && names[Number(key) - 1]) {
+        await start(names[Number(key) - 1], []);
+        note = `playing ${names[Number(key) - 1]}`;
+      } else if (key === "s") {
+        note = (await stop(resolveTty([]))) ? "stopped" : "not running";
+      } else if (key === "a") {
+        const name = await ask("\n  preset name: ");
+        if (name && cfg.last) {
+          cfg.presets[name] = cfg.last;
+          saveConfig(cfg);
+          note = `saved ${name}`;
+        }
+      } else if (key === "d") {
+        const n = await ask("\n  delete preset (number or name): ");
+        const name = /^\d+$/.test(n) ? names[Number(n) - 1] : n;
+        if (name && name in cfg.presets) {
+          delete cfg.presets[name];
+          saveConfig(cfg);
+          note = `deleted ${name}`;
+        }
+      } else {
+        const map = { q: "quality", b: "blur", l: "brightness", f: "fps" };
+        const name = map[key.toLowerCase()];
+        if (name) {
+          cycle(cfg, name, key === key.toUpperCase() ? -1 : 1);
+          saveConfig(cfg);
+          await applyIfPlaying();
+          note = `${name}: ${CHOICES[name].label(cfg[CHOICES[name].key])}${playing ? " (restarting video)" : ""}`;
+        }
+      }
+    } catch (err) {
+      note = `error: ${err.message}`;
+    }
   }
-  const byNumber = /^\d+$/.test(answer) ? names[Number(answer) - 1] : null;
-  const input = answer === "" ? "--last" : (byNumber ?? answer);
-  const { url } = await start(input, []);
-  console.log(`playing ${url}`);
-  await new Promise((r) => setTimeout(r, 800));
 }
 
 async function main() {
@@ -243,8 +344,16 @@ async function main() {
       return;
     }
     case "pick":
-      await pick();
+    case "menu":
+      await menu();
       return;
+    case "set": {
+      const [name, value] = args;
+      if (!name || value === undefined) throw new Error(`usage: set <${Object.keys(CHOICES).join("|")}> <value>`);
+      console.log(`${name}: ${setSetting(name, value)}`);
+      await applyIfPlaying();
+      return;
+    }
     case "open-picker": {
       const herdr = process.env.HERDR_BIN_PATH ?? "herdr";
       execFileSync(herdr, ["plugin", "pane", "open", "--plugin", PLUGIN_ID, "--entrypoint", "picker"], {

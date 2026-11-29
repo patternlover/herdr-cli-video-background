@@ -1,13 +1,13 @@
 id = "patternlover.video-background"
 name = "Video Background"
-version = "0.2.0"
+version = "0.3.0"
 min_herdr_version = "0.9.5"
 description = "Play a YouTube video, blurred and dimmed, behind the whole herdr window"
 platforms = ["macos"]
 
 [[actions]]
 id = "pick"
-title = "Video background: choose video"
+title = "Video background: menu"
 contexts = ["workspace"]
 command = ["node", "bin/herdr-video-background.mjs", "open-picker"]
 
@@ -27,6 +27,6 @@ command = ["node", "bin/herdr-video-background.mjs", "start", "--last"]
 id = "picker"
 title = "Video background"
 placement = "popup"
-width = 90
-height = 18
-command = ["node", "bin/herdr-video-background.mjs", "pick"]
+width = 70
+height = 26
+command = ["node", "bin/herdr-video-background.mjs", "menu"]

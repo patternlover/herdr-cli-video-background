@@ -51,7 +51,7 @@ Add two keybindings to `~/.config/herdr/config.toml`:
 key = "prefix+b"
 type = "plugin_action"
 command = "patternlover.video-background.pick"
-description = "video background: choose video"
+description = "video background: menu"
 
 [[keys.command]]
 key = "prefix+shift+b"
@@ -64,27 +64,51 @@ Then run `herdr server reload-config`.
 
 ## Use
 
-Press `prefix+b` (with the default prefix, `ctrl+b` then `b`). A popup asks for
-a YouTube URL, a preset number or name, or Enter to play the last video again.
-The first frame appears after about 10 seconds, while yt-dlp starts the stream.
-`prefix+shift+b` stops the video.
+Press `prefix+b` (with the default prefix, `ctrl+b` then `b`). A small menu
+opens; every action is one key:
 
-The same commands work from any shell inside herdr, run from the plugin root
-(the `plugin_root` field of `herdr plugin list`):
+```text
+Video background  ▶ nebula
+
+  enter  play last video          u  play a YouTube URL
+  1      nebula
+  2      grass
+  s      stop                     a  save last video as preset
+                                  d  delete a preset
+
+  q  quality    1080p     b  blur   4
+  l  brightness 10%       f  fps    30
+  (uppercase goes back: Q B L F)
+
+  esc / x  close
+```
+
+- `u` asks for a YouTube URL, `1`-`9` play a saved preset, `enter` plays the
+  last video again.
+- `q`, `b`, `l`, `f` step through quality, blur, brightness and frame rate;
+  the uppercase key steps back. If a video is playing it restarts with the new
+  setting (it starts again from the beginning).
+- The first frame appears after about 10 seconds, while yt-dlp starts the
+  stream. The video plays muted.
+
+`prefix+shift+b` stops the video without opening the menu.
+
+Everything also works from a shell, run from the plugin root (the
+`plugin_root` field of `herdr plugin list`):
 
 ```sh
 node bin/herdr-video-background.mjs start 'https://www.youtube.com/watch?v=FQoNuiPV4Qo'
-node bin/herdr-video-background.mjs save nebula   # save the last video as a preset
+node bin/herdr-video-background.mjs save nebula      # save the last video as a preset
 node bin/herdr-video-background.mjs start nebula
+node bin/herdr-video-background.mjs set quality 1440p
+node bin/herdr-video-background.mjs set brightness 7%
 node bin/herdr-video-background.mjs stop
 ```
 
-Run `herdr-video-background.mjs help` for every command. The video plays
-muted.
+`help` lists every command.
 
-After restarting Ghostty, run the action again (`prefix+b`, then Enter), or
-invoke `patternlover.video-background.resume`: the video is bound to the
-terminal it was started on.
+After restarting Ghostty, press `prefix+b` then `enter`: the video is bound to
+the terminal it was started on.
 
 ## Your herdr, Ghostty and pi setup
 
@@ -157,15 +181,16 @@ Settings live in the plugin config file. Print its path with
 }
 ```
 
-| Key | Meaning |
-| --- | --- |
-| `width` | Frame width in pixels. The source quality follows it: 1920 uses the 1080p stream. 960 costs about half the CPU. |
-| `fps` | Frames per second sent to the terminal. |
-| `blur` | Blur radius in frame pixels. `0` is sharp. |
-| `target` | Brightness (0 to 1) the veil keeps the video at. Lower means darker and more readable. |
-| `minDim`, `maxDim` | Limits for the veil opacity. |
+| Key | Menu | Values | Meaning |
+| --- | --- | --- | --- |
+| `width` | `q` quality | 720p, 1080p, 1440p, 4K | Frame size. The source stream follows it. 720p costs about half of 1080p; with blur on they look almost the same. |
+| `blur` | `b` | off, 2, 4, 6, 8 | Blur radius in frame pixels. |
+| `target` | `l` brightness | 5% to 20% | How bright the video is kept. Lower is darker and more readable. |
+| `fps` | `f` | 24, 30, 60 | Frames per second sent to the terminal. |
+| `minDim`, `maxDim` | file only | 0 to 1 | Limits for the veil opacity. |
 
-Changes apply to the next video you start.
+The menu and `set` restart a playing video so changes apply at once. Edits
+to the file apply to the next video you start.
 
 ## Cost
 
