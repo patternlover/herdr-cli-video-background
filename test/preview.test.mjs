@@ -1,15 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as preview from '../scripts/render-preview.mjs';
 import { ansiToHtml, previewState } from '../scripts/render-preview.mjs';
 import { render, rows } from '../lib/menu-model.mjs';
 
+test('preview adds exactly one herdr-style rounded frame and title around real content', () => {
+  assert.equal(typeof preview.popupFrame, 'function');
+  const frame=preview.popupFrame(previewState(),{width:64,height:24});
+  const plain=frame.replace(/\x1b\[[0-9;]*m/g,'');
+  assert.equal((plain.match(/Video background/g)||[]).length,1);
+  assert.equal((plain.match(/╭/g)||[]).length,1);
+  assert.match(frame,/38;2;118;129;134/);assert.match(frame,/38;2;167;152;215/);
+  for(const line of plain.split('\n'))assert.equal(line.length,66);
+});
 // Documentation preview verified 2026-11-29; no config or player I/O.
 test('preview fixture covers LOOK and Play without touching configuration', () => {
   for (const id of ['blur', 'last']) {
     const state = previewState(id);
     assert.equal(rows(state)[state.cursor].id, id);
-    assert.deepEqual(Object.keys(state.cfg.presets), ['nebula', 'grass']);
+    assert.deepEqual(Object.keys(state.cfg.presets), ['nebula', 'grass', 'violet neon']);
     assert.equal(state.playing, true);
   }
 });
@@ -23,15 +33,16 @@ test('every selected cell retains its background and other rows stay transparent
     const output = render(previewState(id), { color: true });
     const selected = output.split('\n').find(line => line.includes('▸'));
     const fragments = [...selected.matchAll(/\x1b\[([0-9;]+)m([^\x1b]*)\x1b\[0m/g)];
-    const interior = fragments.filter(([, , text]) => text !== '│');
-    assert.equal(interior.reduce((sum, [, , text]) => sum + [...text].length, 0), 58);
+    const interior = fragments;
+    assert.equal(interior.reduce((sum, [, , text]) => sum + [...text].length, 0), 56);
     for (const [, code] of interior) assert.ok(code.includes('48;2;58;48;85'));
     for (const line of output.split('\n').filter(line => line !== selected)) assert.doesNotMatch(line, /48;2/);
   }
 });
-test('README mockup is the real 60-column NO_COLOR render', () => {
+test('README mockup is the real 64-column NO_COLOR render', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   const mockup = readme.match(/```text\n([\s\S]*?)\n```/)[1];
-  assert.equal(mockup, render(previewState(), { width: 60, color: false }).replace(/^\n+/, ''));
+  const actual=render(previewState(), { width: 64, color: false }).replace(/^\n+/, '').split('\n').map(line=>line.trimEnd()).join('\n');
+  assert.equal(mockup, actual);
   assert.ok(readme.includes('![Menu](docs/menu.png)'));
 });

@@ -14,6 +14,12 @@ const makeState = () => {
   const s=initialState({...DEFAULTS,last:'https://youtu.be/x',presets:{'1':'https://youtu.be/1','2':'https://youtu.be/2',a:'https://youtu.be/a'}});
   s.cursor=rows(s).findIndex(r=>r.name==='1'); return s;
 };
+const runAction = (s,index) => {
+  if(s.action) s=reduce(s,'escape').state;
+  s=reduce(s,'enter').state;
+  while(s.action.index!==index) s=reduce(s,'right').state;
+  return reduce(s,'enter').state;
+};
 const edit = (kind,text) => {const s=makeState(); s.input={kind,name:'1',text}; return reduce(s,'enter');};
 for(const text of ['constructor','toString','__proto__','prototype','https://','http://','https:// bad','ftp://example.com']) test(`URL editor rejects ${text}`,()=>{
   const result=edit('preset-url',text);
@@ -40,8 +46,12 @@ test('URL editor normalizes schemeless YouTube URLs and accepts only HTTP(S)',()
 test('compact resize, reorder and delete always render the selected preset',()=>{
   let s=makeState();
   for(const height of [20,19,20,18,16,14]) for(const action of [null,'J','delete']) {
-    if(action==='J') s=reduce(s,'J').state;
-    if(action==='delete') s=reduce(reduce(s,'d').state,'y').state;
+    if(action==='J' && rows(s).filter(r=>r.name).at(-1)?.name!==rows(s)[s.cursor].name) {
+      s=runAction(s,4);s=reduce(s,'escape').state;
+    }
+    if(action==='delete') {
+      s=runAction(s,5);s=reduce(reduce(s,'right').state,'enter').state;
+    }
     const out=render(s,{height,color:false}); const selected=rows(s)[s.cursor];
     assert.ok(out.split('\n').length<=height,`height ${height}`);
     if(selected.name) assert.ok(out.includes(`▸ ${selected.name}`),`height ${height}, ${selected.name}`);
@@ -60,12 +70,11 @@ test('every preset stays visible through 20 -> 19 -> 20 resize and tiny heights'
   }
 });
 
-test('explicit order survives integer-like names, rename, shortcuts, persistence and list',()=>{
-  let s=reduce(makeState(),'J').state;
+test('explicit order survives integer-like names, rename, persistence and list',()=>{
+  let s=runAction(makeState(),4);
   assert.deepEqual(rows(s).filter(r=>r.name).map(r=>r.name),['2','1','a']);
   assert.deepEqual(s.cfg.presetOrder,['2','1','a']);
-  assert.equal(reduce(s,'1').effects[0].input,'2');
-  s=reduce(s,'r').state; s.input.text='b'; s=reduce(s,'enter').state;
+  s=runAction(s,1); s.input.text='b'; s=reduce(s,'enter').state;
   assert.deepEqual(s.cfg.presetOrder,['2','b','a']);
   const dir=mkdtempSync(join(tmpdir(),'preset-order-')); const opts={home:dir,env:{HERDR_PLUGIN_CONFIG_DIR:dir},queryHerdr:false};
   try {

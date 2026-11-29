@@ -28,32 +28,29 @@ test('cursor skips disabled rows and wraps', () => {
   let s = initialState({ ...DEFAULTS, presets: {} }, {});
   assert.equal(rows(s)[s.cursor].id, 'url');
   s = key(s, 'up'); assert.equal(rows(s)[s.cursor].id, 'fps');
-  s = key(s, 'j'); assert.equal(rows(s)[s.cursor].id, 'url');
-  s = key(s, 'k'); assert.equal(rows(s)[s.cursor].id, 'fps');
+  s = key(s, 'down'); assert.equal(rows(s)[s.cursor].id, 'url');
+  s = key(s, 'up'); assert.equal(rows(s)[s.cursor].id, 'fps');
 });
 for (const [id, field, first, last] of [['quality','width',1280,3840],['blur','blur',0,8],['brightness','target',0.05,0.2],['fps','fps',24,60]]) {
-  test(`${id} steps both ways and wraps`, () => {
+  test(`${id} steps both ways and clamps`, () => {
     let s = at(id); s.cfg[field] = first;
-    s = key(s, 'left'); assert.equal(s.cfg[field], last);
-    s = key(s, 'right'); assert.equal(s.cfg[field], first);
-    assert.notEqual(key(s, 'enter').cfg[field], first);
+    s = key(s, 'left'); assert.equal(s.cfg[field], first);
+    s = key(s, 'right'); assert.notEqual(s.cfg[field], first);
+    s.cfg[field] = last;
+    assert.equal(key(s, 'right').cfg[field], last);
+    assert.equal(key(s, 'enter').cfg[field], last);
   });
 }
 test('LOOK saves immediately and requests debounce only when playing', () => {
   for (const playing of [false,true]) {
-    const result = reduce(at('blur', playing), 'l');
+    const result = reduce(at('blur', playing), 'right');
     assert.equal(result.effects[0].type, 'save-config');
     assert.equal(result.effects.some(e => e.type === 'restart-debounced'), playing);
   }
   assert.equal(reduce(at('stop', true), 'enter').effects.some(e => e.type === 'restart-debounced'), false);
 });
-test('delete confirmation accepts y, cancels n', () => {
-  const s = key(at('preset:nebula'), 'd');
-  assert.equal(s.input.kind, 'delete');
-  assert.ok(key(s, 'n').cfg.presets.nebula);
-  const result = reduce(s, 'y');
-  assert.equal(result.state.cfg.presets.nebula, undefined);
-  assert.equal(result.effects[0].type, 'save-config');
+test('modified arrows are ignored rather than treated as plain arrows', () => {
+  assert.deepEqual(decodeKeys('\x1b[1;2A\x1b[1;2B\x1b[1;2C\x1b[1;2D'), []);
 });
 test('inline URL editing, paste, backspace, escape, enter and q', () => {
   let s = key(at('url'), 'enter');
@@ -64,22 +61,22 @@ test('inline URL editing, paste, backspace, escape, enter and q', () => {
   assert.equal(key(s, 'escape').input, null);
   assert.equal(reduce(s, 'ctrl+c').effects[0].type, 'close');
 });
-test('save current preset and play/stop shortcuts', () => {
+test('save current preset and select VIDEO actions', () => {
   let s = key(at('save'), 'enter'); s = key(s, 'new');
   const result = reduce(s, 'enter');
   assert.equal(result.state.cfg.presets.new, cfg().last);
-  assert.deepEqual(reduce(at('url'), '2').effects, [{type:'play',input:'grass'}]);
-  assert.deepEqual(reduce(at('url'), 's').effects, [{type:'stop'}]);
+  assert.deepEqual(reduce(at('last'), 'enter').effects, [{type:'play',input:'--last'}]);
+  assert.deepEqual(reduce(at('stop'), 'enter').effects, [{type:'stop'}]);
 });
-for (const width of [40,60,80]) test(`render has uniform box width at ${width}, no emoji or NO_COLOR escapes`, () => {
+for (const width of [36,64,80]) test(`render has uniform content width at ${width}, no emoji or NO_COLOR escapes`, () => {
   const s = initialState(cfg(), { playing: true });
   for (const color of [false,true]) {
     const out = render(s, { width, height: 30, color });
     assert.doesNotMatch(out, /\p{Extended_Pictographic}/u);
     if (!color) assert.doesNotMatch(out, /\x1b/);
-    const lines = out.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter(l => l.includes('│') || l.includes('╭') || l.includes('╰'));
+    const lines = out.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter(Boolean);
     assert.ok(lines.length > 10);
-    assert.deepEqual([...new Set(lines.map(l => [...l.trimStart()].length))], [Math.min(width,60)]);
+    assert.deepEqual([...new Set(lines.map(l => [...l].length))], [Math.min(width,64)+Math.max(0,Math.floor((width-64)/2))]);
   }
 });
 test('render scrolls selected rows in short terminals and sanitizes input', () => {
@@ -97,7 +94,7 @@ test('render default brightness matches approved two-cell bar and names are trun
   assert.match(render(s,{width:40,height:26,color:false}), /…/);
 });
 test('LOOK controls share opening and closing columns at every supported width', () => {
-  for (let width = 40; width <= 60; width++) {
+  for (let width = 40; width <= 64; width++) {
     const out = render(at('blur', true), { width, color: false });
     const controls = out.split('\n').filter(line => line.includes('‹'));
     assert.equal(controls.length, 4);

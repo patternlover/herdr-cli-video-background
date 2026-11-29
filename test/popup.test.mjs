@@ -21,7 +21,7 @@ test('socket popup sends schema-shaped newline JSON, accepts fragmented response
   await new Promise(resolve=>server.listen(path,resolve));
   try {
     await openMenu({presetCount:12,env:{HERDR_SOCKET_PATH:path},exec:()=>assert.fail('CLI fallback')});
-    assert.deepEqual(request,{id:'video-background-menu',method:'plugin.pane.open',params:{plugin_id:PLUGIN_ID,entrypoint:'menu',placement:'popup',width:70,height:33,focus:true}});
+    assert.deepEqual(request,{id:'video-background-menu',method:'plugin.pane.open',params:{plugin_id:PLUGIN_ID,entrypoint:'menu',placement:'popup',width:70,height:32,focus:true}});
   } finally { await new Promise(resolve=>server.close(resolve)); rmSync(dir,{recursive:true,force:true}); }
 });
 for(const mode of ['missing','error','malformed','closed','timeout']) test(`socket ${mode} falls back to manifest CLI`,async()=>{

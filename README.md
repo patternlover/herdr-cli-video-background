@@ -2,9 +2,10 @@
 
 ![Menu](docs/menu.png)
 
-Menu layout, preset validation/order, popup deadlines, concurrent edits,
-process-control regressions and configuration verified: 2026-11-29.
-Playback and live popup opening were not re-tested in this update.
+Single-frame menu, inline preset actions, clamped LOOK controls, layout,
+popup deadlines, concurrent edits and isolated PTY rendering verified: 2026-11-29.
+Playback and live popup opening were not re-tested. The HTML preview is current;
+`docs/menu.png` is unchanged because browser capture was unavailable.
 
 A [herdr](https://herdr.dev) plugin that plays a YouTube video, blurred and
 dimmed, as the background of the whole herdr window: behind every pane, split,
@@ -74,55 +75,64 @@ Press `prefix+b` (with the default prefix, `ctrl+b` then `b`) to open the
 arrow-navigable popup:
 
 ```text
-╭─ Video background ───────────────────────────────────────╮
-│  ● Playing nebula                        1080p · 30 fps  │
-│                                                          │
-│  VIDEO  ───────────────────────────────────────────────  │
-│   Play last video                                nebula  │
-│   Play YouTube URL…                                      │
-│   Stop                                                   │
-│                                                          │
-│  PRESETS  ─────────────────────────────────────────────  │
-│   nebula  ●                                              │
-│   grass                                                  │
-│   Save current as preset…                                │
-│                                                          │
-│  LOOK  ────────────────────────────────────────────────  │
-│   Quality       ‹ 1080p         ›                        │
-│ ▸ Blur          ‹ ■■■■□□□□    4 ›                        │
-│   Brightness    ‹ ■■□□□□□□  10% ›                        │
-│   Frame rate    ‹ 30 fps        ›                        │
-│                                                          │
-│  ↑↓ move   ←→ change   ⏎ select   esc close              │
-╰──────────────────────────────────────────────────────────╯
+  ● Playing nebula                              1080p · 30 fps
+
+  VIDEO  ─────────────────────────────────────────────────────
+    Play last video                                     nebula
+    Play YouTube URL…
+    Stop
+
+  PRESETS  ───────────────────────────────────────────────────
+    nebula  ●
+    grass
+    violet neon
+    Save current as preset…
+
+  LOOK  ──────────────────────────────────────────────────────
+    Quality       ‹ 1080p         ›
+  ▸ Blur          ‹ ■■■■□□□□    4 ›
+    Brightness    ‹ ■■□□□□□□  10% ›
+    Frame rate    ‹ 30 fps        ›
+
+  ↑↓ move   ←→ change   ⏎ select   esc close
 ```
 
-- `↑`/`↓` or `j`/`k` move between selectable rows, wrapping at the ends.
-  `Enter` selects. `Esc`, `q` or `Ctrl+C` closes (`q` is text during input).
+herdr draws the single rounded frame and its **Video background** title;
+the mockup above is the actual 64-column popup content, without that outer frame.
+
+- `↑`/`↓` move between selectable rows, wrapping at the ends.
+  `⏎` selects. `Esc` goes back in a sub-mode, otherwise closes.
 - Select **Play YouTube URL…** to type or paste a URL. `Backspace` edits,
   `Enter` confirms and `Esc` cancels. The same input is used to name a preset
   with **Save current as preset…**. Last-video actions are disabled until a
   video has been played.
-- Select a preset to play it. On a preset, `r` renames it and `u` edits its URL
-  in a prefilled inline input: `Enter` saves, `Esc` cancels. Names are trimmed,
+- `⏎` on a preset opens an action bar directly below it:
+  **Play · Rename · Edit URL · Move up · Move down · Delete**.
+  `←`/`→` choose an action, `⏎` runs it, `Esc` closes the bar.
+  Play is preselected, so `⏎` twice plays. Rename and Edit URL open a
+  prefilled inline input: `⏎` saves, `Esc` cancels back to the bar. Names are trimmed,
   non-empty, at most 24 characters and unique (case-insensitive); `__proto__`,
   `constructor` and `prototype` are reserved. URLs accept
   HTTP(S), or `youtube.com` / `youtu.be` without a scheme. Errors keep the editor
-  open. Saving a URL does not restart playback: press `Enter` to play it.
-- `d` on a preset asks for deletion: `y` confirms, `n` or `Esc` cancels.
-  `J`/`K` or `Shift+↓`/`Shift+↑` move it down/up; selection follows it.
-  Changes save immediately. `1`–`9` play preset N in the saved order; `s` stops.
-- In **LOOK**, `←`/`→` or `h`/`l` change values; `Enter` steps forward.
-  Values wrap. Settings save immediately. While playing, changes restart the
+  open. Saving a URL does not restart playback: choose Play to start it.
+- Move up/down saves immediately and keeps the bar on the moved preset.
+  Impossible moves are dimmed and skipped. Delete opens
+  **Delete <name>? · Cancel · Delete**, with Cancel preselected;
+  `←`/`→` choose, `⏎` confirms, `Esc` returns to the bar.
+  Narrow bars abbreviate Edit URL / Move up / Move down to URL / Up / Down.
+- In **LOOK**, `←`/`→` change values and stop at either end (no wrap).
+  `⏎` does nothing. Settings save immediately. While playing, changes restart the
   video once, 600 ms after the last change, from the beginning.
-- Status, the current preset dot and feedback appear in the box. Long names
-  and URLs are shortened. The menu centers itself, caps its width at 60 columns
-  (minimum 40). The outer popup is 70 columns wide; its height grows with the
-  preset count from 26 to 40 rows. Only the preset list scrolls when needed,
-  with dim `↑ N more` / `↓ N more` indicators; VIDEO, LOOK and the footer stay
-  visible. Below 20 rows, decoration is removed but the selected preset stays
-  visible (the title is also omitted below 13 rows). Preset rows have a contextual
-  footer, abbreviated at narrow widths. Set `NO_COLOR` for plain box text.
+- Status, the current preset dot and feedback appear inside herdr's frame.
+  Long names and URLs are shortened. Content has two-column side padding,
+  centers when wider than 64 columns and has a minimum width of 36.
+  The outer popup stays 70 columns wide; its height grows with the preset count
+  from 26 to 40 rows, reserving space for the action bar and herdr's border.
+  Only presets scroll, with dim `↑ N more` / `↓ N more` indicators;
+  the selected preset and its bar stay visible together. Short windows remove
+  decoration before actions. The footer always uses the same four keys;
+  sub-modes change only `esc close` to `esc back`. At narrow widths the
+  42-column footer is clipped rather than reflowed. Set `NO_COLOR` for plain text.
   If the socket API is unavailable, opening falls back to the manifest's 70×26
   popup. Socket requests have a two-second absolute deadline; the CLI fallback
   is also limited to two seconds and reports a failure instead of hanging.
@@ -133,15 +143,10 @@ arrow-navigable popup:
 
 | Keys | Action |
 | --- | --- |
-| `↑`/`↓`, `j`/`k` | Move selection |
-| `Enter` | Play/select; save inline input |
-| `←`/`→`, `h`/`l` | Change LOOK setting |
-| `r`, `u` | Rename / edit URL of selected preset |
-| `d`, then `y`/`n` | Delete selected preset / cancel |
-| `J`/`K`, `Shift+↓`/`Shift+↑` | Move selected preset down/up |
-| `1`–`9`, `s` | Play preset N / stop |
-| `Esc` | Cancel input, otherwise close |
-| `q`, `Ctrl+C` | Close (`q` is text during input) |
+| `↑`/`↓` | Move between menu rows |
+| `←`/`→` | Change LOOK value; choose preset action or deletion option |
+| `⏎` | Activate VIDEO/save row; open preset bar; run action; save input |
+| `Esc` | Back/cancel in a sub-mode, otherwise close |
 
 `prefix+shift+b` stops the video without opening the menu.
 
@@ -245,7 +250,7 @@ Settings live in the plugin config file. Print its path with
 The menu debounces restarts by 600 ms; `set` restarts a playing video immediately.
 Edits to the file apply to the next video you start.
 
-`presetOrder` stores preset names in display/shortcut/list order, including
+`presetOrder` stores preset names in display/list order, including
 integer-like names. Older configs derive it from `Object.keys(presets)`;
 unknown or duplicate entries are dropped and missing names appended. The
 `presets` object remains compatible with older configs.
@@ -268,16 +273,18 @@ Generate the colored menu preview without starting herdr or the player:
 node scripts/render-preview.mjs
 ```
 
-Open `docs/menu-preview.html`: it includes LOOK and Play selections at 60
-columns, a 40-column compact view and the centered 70×26 popup. The preview
+Open `docs/menu-preview.html`: it includes LOOK, Play and preset-action views
+at 64 columns, a 36-column compact view and the centered 70×26 popup.
+The preview adds herdr-style rounded chrome (#768186 border, #a798d7 title)
+around the real content; the menu itself does not draw a frame. The preview
 converts the actual ANSI output to HTML; the dark green gradient only mimics
 the video background. Install JetBrains Mono (or JetBrainsMono Nerd Font)
 for the reference typography.
 
-`docs/menu.png` is the `?view=look` preview captured at a 572×426 CSS-pixel
-viewport with a device scale factor of 2 (1144×852 PNG), including a small
-margin. Only `docs/menu.png` and `docs/menu-preview.html` are retained;
-use `?view=play`, `?view=narrow` or `?view=popup` in the HTML for the other views.
+`docs/menu.png` remains the earlier capture (not regenerated in this update:
+no browser was available). Only `docs/menu.png` and `docs/menu-preview.html`
+are retained; use `?view=look`, `?view=play`, `?view=actions`, `?view=narrow`
+or `?view=popup` in the HTML to inspect the updated views.
 The README mockup is checked against the real NO_COLOR render by the tests.
 
 ## Cost

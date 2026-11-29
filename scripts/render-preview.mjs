@@ -6,6 +6,7 @@ import { initialState, render, rows } from '../lib/menu-model.mjs';
 export function previewState(id = 'blur') {
   const state = initialState({ ...DEFAULTS, presets: {
     nebula: 'https://youtu.be/nebula', grass: 'https://youtu.be/grass',
+    'violet neon': 'https://youtu.be/violet',
   }, last: 'https://youtu.be/nebula' }, { playing: true });
   state.cursor = rows(state).findIndex(row => row.id === id);
   return state;
@@ -45,16 +46,31 @@ export function ansiToHtml(ansi) {
   return html;
 }
 
+// Preview-only chrome: the real popup frame belongs to herdr, not render().
+export function popupFrame(state, {width=64,height=24} = {}) {
+  const border = text => `\x1b[38;2;118;129;134m${text}\x1b[0m`;
+  const title = '\x1b[38;2;167;152;215mVideo background\x1b[0m';
+  const content = render(state,{width,height,color:true}).split('\n');
+  while(content.length < height) content.push('');
+  const body = content.map(line => {
+    const length = [...line.replace(/\x1b\[[0-9;]*m/g,'')].length;
+    return border('│')+line+' '.repeat(Math.max(0,width-length))+border('│');
+  });
+  return [border('╭─ ')+title+border(' '+'─'.repeat(width-19)+'╮'),...body,border('╰'+'─'.repeat(width)+'╯')].join('\n');
+}
+
 export function writePreview() {
   const variants = [
-    ['look', 'LOOK selected · 60 columns', 'blur', 60],
-    ['play', 'Play selected · 60 columns', 'last', 60],
-    ['narrow', 'Compact · 40 columns', 'brightness', 40],
-    ['popup', 'herdr popup · 70 × 26', 'blur', 70],
+    ['look', 'LOOK selected · 64 columns', 'blur', 64],
+    ['play', 'Play selected · 64 columns', 'last', 64],
+    ['narrow', 'Compact · 36 columns', 'brightness', 36],
+    ['actions', 'Preset actions · 64 columns', 'preset:nebula', 64],
+    ['popup', 'herdr popup · 70 × 26', 'blur', 68],
   ];
   const figures = variants.map(([id, label, cursor, width]) => {
-    const frame = render(previewState(cursor), { width, height: 26, color: true });
-    const text = id === 'popup' ? frame : frame.replace(/^\n+/, '');
+    const state = previewState(cursor);
+    if (id === 'actions') state.action = {name:'nebula',index:0,confirm:false};
+    const text = popupFrame(state,{width,height:24});
     // An empty span prevents HTML <pre> from discarding the first blank row.
     return `<figure id="${id}"><figcaption>${label}</figcaption><pre aria-label="${label}"><span></span>${ansiToHtml(text)}</pre></figure>`;
   }).join('\n');
