@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { CHOICES, configFile, loadConfig, saveConfig, setSetting } from "../lib/config.mjs";
+import { CHOICES, configFile, loadConfig, saveConfig, setSetting, presetNames, validatePresetName } from "../lib/config.mjs";
 import { openMenu } from "../lib/popup.mjs";
 import { start, stop, runningPid, resolveTty, resolveUrl, logFile, applyIfPlaying } from "../lib/control.mjs";
 import { menu } from "../lib/menu.mjs";
@@ -72,6 +72,7 @@ async function main() {
     case "save": {
       const [name, url] = args;
       if (!name) throw new Error("usage: save <name> [url]");
+      validatePresetName(name);
       const cfg = loadConfig();
       const target = url ? resolveUrl(url, cfg) : cfg.last;
       if (!target) throw new Error("nothing played yet: pass a url");
@@ -82,15 +83,16 @@ async function main() {
     }
     case "rm": {
       const cfg = loadConfig();
-      if (!(args[0] in cfg.presets)) throw new Error(`unknown preset: ${args[0] ?? ""}`);
+      if (!Object.hasOwn(cfg.presets,args[0])) throw new Error(`unknown preset: ${args[0] ?? ""}`);
       delete cfg.presets[args[0]];
       saveConfig(cfg);
       console.log(`removed ${args[0]}`);
       return;
     }
     case "list": {
-      const { presets } = loadConfig();
-      const names = Object.keys(presets);
+      const cfg = loadConfig();
+      const { presets } = cfg;
+      const names = presetNames(cfg);
       console.log(names.length ? names.map((n) => `${n}  ${presets[n]}`).join("\n") : "no presets");
       return;
     }

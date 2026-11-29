@@ -99,6 +99,22 @@ test('inline validation stays visibly an error and URL save never starts playbac
   f.input.write('q'); await f.done;
 });
 
+test('concurrently deleted rename cancels safely and leaves a valid selection',async()=>{
+  const f=fixture();
+  try {
+    f.input.write('jjjr');
+    f.external({presets:{grass:'https://youtu.be/g'}});
+    f.input.write('X\r');
+    assert.match(f.text(),/Preset no longer exists/);
+    assert.doesNotMatch(f.text(),/Renamed nebulaX/);
+    assert.deepEqual(f.cfg().presets,{grass:'https://youtu.be/g'});
+    f.input.write('r');
+    assert.doesNotMatch(f.text(),/Error:/);
+    f.input.write('j');
+    assert.match(f.text().split('\x1b[H').at(-1),/▸/);
+  } finally {f.input.write('\x03');await f.done;}
+});
+
 test('inline input displays the terminal cursor at the prefilled text end',async()=>{
   const f=fixture();
   try {

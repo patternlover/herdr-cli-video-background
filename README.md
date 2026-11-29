@@ -2,9 +2,9 @@
 
 ![Menu](docs/menu.png)
 
-Menu layout, preset management, popup socket protocol, process-control regressions
-and configuration verified: 2026-11-29. Playback and live popup opening were not
-re-tested in this update.
+Menu layout, preset validation/order, popup deadlines, concurrent edits,
+process-control regressions and configuration verified: 2026-11-29.
+Playback and live popup opening were not re-tested in this update.
 
 A [herdr](https://herdr.dev) plugin that plays a YouTube video, blurred and
 dimmed, as the background of the whole herdr window: behind every pane, split,
@@ -105,7 +105,8 @@ arrow-navigable popup:
   video has been played.
 - Select a preset to play it. On a preset, `r` renames it and `u` edits its URL
   in a prefilled inline input: `Enter` saves, `Esc` cancels. Names are trimmed,
-  non-empty, at most 24 characters and unique (case-insensitive). URLs accept
+  non-empty, at most 24 characters and unique (case-insensitive); `__proto__`,
+  `constructor` and `prototype` are reserved. URLs accept
   HTTP(S), or `youtube.com` / `youtu.be` without a scheme. Errors keep the editor
   open. Saving a URL does not restart playback: press `Enter` to play it.
 - `d` on a preset asks for deletion: `y` confirms, `n` or `Esc` cancels.
@@ -119,9 +120,12 @@ arrow-navigable popup:
   (minimum 40). The outer popup is 70 columns wide; its height grows with the
   preset count from 26 to 40 rows. Only the preset list scrolls when needed,
   with dim `↑ N more` / `↓ N more` indicators; VIDEO, LOOK and the footer stay
-  visible. Preset rows have a contextual footer, abbreviated at narrow widths.
-  Set `NO_COLOR` for plain box text. If the socket API is unavailable, opening
-  falls back to the manifest's 70×26 popup.
+  visible. Below 20 rows, decoration is removed but the selected preset stays
+  visible (the title is also omitted below 13 rows). Preset rows have a contextual
+  footer, abbreviated at narrow widths. Set `NO_COLOR` for plain box text.
+  If the socket API is unavailable, opening falls back to the manifest's 70×26
+  popup. Socket requests have a two-second absolute deadline; the CLI fallback
+  is also limited to two seconds and reports a failure instead of hanging.
 - The first frame appears after about 10 seconds, while yt-dlp starts the
   stream. The video plays muted.
 
@@ -225,7 +229,8 @@ Settings live in the plugin config file. Print its path with
   "target": 0.1,
   "minDim": 0.5,
   "maxDim": 0.92,
-  "presets": {}
+  "presets": {},
+  "presetOrder": []
 }
 ```
 
@@ -239,6 +244,11 @@ Settings live in the plugin config file. Print its path with
 
 The menu debounces restarts by 600 ms; `set` restarts a playing video immediately.
 Edits to the file apply to the next video you start.
+
+`presetOrder` stores preset names in display/shortcut/list order, including
+integer-like names. Older configs derive it from `Object.keys(presets)`;
+unknown or duplicate entries are dropped and missing names appended. The
+`presets` object remains compatible with older configs.
 
 The config normally lives at
 `~/.config/herdr/plugins/config/patternlover.cli-video-background/config.json`.

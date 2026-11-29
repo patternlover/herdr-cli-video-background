@@ -36,6 +36,6 @@ for(const mode of ['missing','error','malformed','closed','timeout']) test(`sock
   const calls=[];
   try {
     await openMenu({presetCount:12,env:{HERDR_SOCKET_PATH:path,HERDR_BIN_PATH:'/fake/herdr'},timeout:30,exec:(...args)=>calls.push(args)});
-    assert.deepEqual(calls,[['/fake/herdr',['plugin','pane','open','--plugin',PLUGIN_ID,'--entrypoint','menu'],{stdio:'inherit'}]]);
+    assert.deepEqual(calls,[['/fake/herdr',['plugin','pane','open','--plugin',PLUGIN_ID,'--entrypoint','menu'],{stdio:'inherit',timeout:30,killSignal:'SIGKILL'}]]);
   } finally { if(server.listening) await new Promise(resolve=>server.close(resolve)); rmSync(dir,{recursive:true,force:true}); }
 });
