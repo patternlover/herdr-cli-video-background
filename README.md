@@ -266,6 +266,10 @@ the blur on it looks almost the same.
 
 ## Troubleshooting
 
+- **`prefix+b` does nothing while an SSH machine is selected.** herdr runs
+  plugin actions on the machine you are viewing, and the video can only be
+  drawn by your local terminal. Select a local tab first, then press `prefix+b`.
+
 - **Nothing appears.** Run the `status` command and read the log it prints.
   Check that you are in Ghostty 1.4 or later and that herdr runs locally.
 - **The video stops after a Ghostty restart.** This is expected: start it again.
