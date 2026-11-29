@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { play } from '../lib/player.mjs';
+
+function fixture(extra = {}) {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'player-test-'));
+  const children = [], timeouts = [], intervals = [], logs = [];
+  let now = 0, exited = false;
+  const out = new EventEmitter(); out.write = (_s, cb) => { cb?.(); }; out.columns=80; out.rows=24;
+  const options = {url:'https://youtu.be/test', ttyPath:'/unused', width:16, runtimeDir:dir, out,
+    fs:{...fs, appendFileSync:(_p,s)=>logs.push(s)}, logFile:'fake',
+    spawn(bin,args) { const c = new EventEmitter(); c.bin=bin; c.args=args; c.stdout=new PassThrough(); c.stderr=new PassThrough(); c.stdin=new PassThrough(); c.kill=()=>{c.killed=true;}; children.push(c); return c; },
+    timers:{setInterval(fn,ms){ const t={fn,ms}; intervals.push(t); return t; },clearInterval(t){if(t)t.off=true;},setTimeout(fn,ms){const t={fn,ms};timeouts.push(t);return t;},clearTimeout(t){if(t)t.off=true;}},
+    now:()=>now, exit:()=>{exited=true;}, ...extra};
+  extra.prepare?.(dir);
+  const player=play(options);
+  const tick=()=>intervals.findLast(t=>!t.off && t.ms===1000/30).fn();
+  const finish=(code=1, bytes=null)=>{const yt=children.findLast(c=>c.bin==='yt-dlp'); const ff=children.findLast(c=>c.bin==='ffmpeg'); if(bytes){yt.stdout.write(bytes);ff.stdout.write(Buffer.alloc(16*10*3));tick();} yt.stdout.end(); yt.emit('close',code); ff.stdout.end(); ff.emit('close',code); tick();};
+  return {dir,children,timeouts,intervals,logs,out,player,tick,finish,frame(){children.findLast(c=>c.bin==='ffmpeg').stdout.write(Buffer.alloc(16*10*3));tick();},advance(ms){now+=ms;},get exited(){return exited;},cleanup(){player.stop();fs.rmSync(dir,{recursive:true,force:true});}};
+}
+test('complete download loops from a private cache without another downloader', async()=>{
+  const f=fixture(); try {
+    f.finish(0,Buffer.from('video')); await new Promise(r=>setImmediate(r));
+    f.timeouts.find(t=>!t.off)?.fn();
+    const ff=f.children.findLast(c=>c.bin==='ffmpeg');
+    assert.ok(ff.args.includes('-stream_loop'));
+    assert.equal(f.children.filter(c=>c.bin==='yt-dlp').length,1);
+    const cache=ff.args[ff.args.indexOf('-i')+1];
+    assert.equal(fs.readFileSync(cache,'utf8'),'video');
+    assert.equal(fs.statSync(cache).mode&0o777,0o600);
+    f.player.stop(); assert.equal(fs.existsSync(cache),false);
+  } finally {f.cleanup();}
+});
+test('cache permissions remain 0600 even under a restrictive umask',()=>{
+  const mask=process.umask(0o777);let f;
+  try {f=fixture();assert.equal(fs.statSync(join(f.dir,`${process.pid}.cache`)).mode&0o777,0o600);}
+  finally {process.umask(mask);f?.cleanup();}
+});
+test('startup removes dead-player caches but preserves live-player caches',()=>{
+  const f=fixture({prepare(dir){fs.writeFileSync(join(dir,'2147483647.cache'),'stale');fs.writeFileSync(join(dir,`${process.ppid}.cache`),'live');}});
+  try {assert.equal(fs.existsSync(join(f.dir,'2147483647.cache')),false);assert.equal(fs.readFileSync(join(f.dir,`${process.ppid}.cache`),'utf8'),'live');}
+  finally {f.cleanup();}
+});
+test('SIGHUP stops playback and removes the player pid and cache',()=>{
+  const f=fixture({prepare(dir){fs.writeFileSync(join(dir,'unused.pid'),JSON.stringify({pid:process.pid,tty:'/unused'}));}});
+  try {
+    process.emit('SIGHUP');
+    assert.deepEqual(fs.readdirSync(f.dir),[]);
+    assert.ok(f.children.every(c=>c.killed));
+    assert.ok(f.intervals.every(t=>t.off));
+  }finally{f.cleanup();}
+});
+test('cache symlinks are never followed',()=>{
+  const f=fixture({prepare(dir){fs.writeFileSync(join(dir,'target'),'untouched');fs.symlinkSync(join(dir,'target'),join(dir,`${process.pid}.cache`));}});
+  try {assert.equal(fs.readFileSync(join(f.dir,'target'),'utf8'),'untouched');}
+  finally {f.cleanup();}
+});
+test('six zero-frame failures back off and give up with the last stderr line', async()=>{
+  const f=fixture({prepare(dir){fs.writeFileSync(join(dir,'unused.pid'),JSON.stringify({pid:process.pid,tty:'/unused'}));}}); try {
+    for(let i=0;i<6;i++) {
+      f.children.findLast(c=>c.bin==='yt-dlp').stderr.write('ERROR: unavailable\n');
+      f.finish(); await new Promise(r=>setImmediate(r));
+      if(i<5){const t=f.timeouts.at(-1);assert.equal(t.ms,[1000,2000,4000,8000,16000][i]);t.fn();}
+    }
+    assert.ok(f.logs.at(-1).includes('giving up: ERROR: unavailable'));
+    assert.deepEqual(fs.readdirSync(f.dir),[]);
+    assert.ok(f.children.filter(c=>c.bin==='yt-dlp').every(c=>c.killed));
+    assert.ok(f.children.at(-1).killed);
+    f.timeouts.at(-1).fn();assert.equal(f.exited,true);
+  } finally {f.cleanup();}
+});
+test('failures with frames reach the capped backoff and reset after ten seconds of frames', async()=>{
+  const f=fixture({cacheMaxBytes:0});try{
+    for(const delay of [1000,2000,4000,8000,16000,30000,60000,60000]) {
+      f.frame();f.finish(1);await new Promise(r=>setImmediate(r));
+      assert.equal(f.timeouts.at(-1).ms,delay);f.timeouts.at(-1).fn();
+    }
+    f.frame();f.advance(10_000);f.frame();f.finish(1);
+    await new Promise(r=>setImmediate(r));
+    assert.equal(f.timeouts.at(-1).ms,1000);
+    assert.ok(!f.logs.some(s=>s.includes('giving up')));
+  }finally{f.cleanup();}
+});
+test('an early decoder exit terminates a downloader still streaming',async()=>{
+  const f=fixture();try{
+    const [yt,ff]=f.children;
+    ff.stdout.end();ff.emit('close',0);f.tick();
+    await new Promise(r=>setImmediate(r));
+    assert.equal(yt.killed,true);
+    yt.emit('close',null);
+    assert.equal(f.timeouts.at(-1).ms,1000);
+  }finally{f.cleanup();}
+});
+test('successful exits with no decoded frames still count as failures',async()=>{
+  const f=fixture();try{
+    f.finish(0);await new Promise(r=>setImmediate(r));
+    assert.equal(f.timeouts.at(-1).ms,1000);f.timeouts.at(-1).fn();
+    f.finish(0);await new Promise(r=>setImmediate(r));
+    assert.equal(f.timeouts.at(-1).ms,2000);
+  }finally{f.cleanup();}
+});
+test('tty error removes the cache and cancels pending restarts',async()=>{
+  const f=fixture();try{
+    f.finish(0,Buffer.from('video'));await new Promise(r=>setImmediate(r));
+    const retry=f.timeouts.at(-1);
+    f.out.emit('error',Object.assign(new Error('closed'),{code:'EIO'}));
+    assert.equal(retry.off,true);
+    assert.equal(fs.readdirSync(f.dir).length,0);
+    const count=f.children.length;retry.fn();assert.equal(f.children.length,count);
+  }finally{f.cleanup();}
+});
+for(const cap of [0,2]) test(`cache cap ${cap} falls back to downloading and removes partial files`,async()=>{
+  const f=fixture({cacheMaxBytes:cap});try{
+    f.finish(0,Buffer.from('video'));await new Promise(r=>setImmediate(r));
+    assert.equal(fs.readdirSync(f.dir).length,0);
+    f.timeouts.at(-1).fn();
+    assert.equal(f.children.filter(c=>c.bin==='yt-dlp').length,2);
+    assert.equal(fs.readdirSync(f.dir).filter(n=>n.endsWith('.cache')).length,cap===0?0:1);
+  }finally{f.cleanup();}
+});

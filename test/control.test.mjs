@@ -123,3 +123,16 @@ test('applyIfPlaying keeps the explicit tty', async () => {
   const pending = control.applyIfPlaying(tty,f.options); f.gone(); await pending;
   const spawn = f.calls.find(c => c[0] === 'spawn'); assert.ok(spawn[2].includes(tty));
 });
+
+test('stopped status includes only a final giving-up log line', () => {
+  const f = fixture();
+  writeFileSync(join(runtimeDir,'ttys999.log'),'2026-11-29T00:00:00Z giving up: unavailable\n');
+  assert.equal(control.status(tty,f.options).message,'giving up: unavailable');
+  const result = cp.spawnSync(process.execPath, [fileURLToPath(new URL('../bin/herdr-cli-video-background.mjs',import.meta.url)), 'status', '--tty', tty], {
+    env:{...process.env,HOME:root,TMPDIR:root},encoding:'utf8',timeout:5000,
+  });
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(result.stdout,'not running\ngiving up: unavailable\n');
+  writeFileSync(join(runtimeDir,'ttys999.log'),'2026-11-29T00:00:00Z stopped\n');
+  assert.equal(control.status(tty,f.options).message,undefined);
+});

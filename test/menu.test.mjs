@@ -163,3 +163,9 @@ test('config migrates old plugin then fallback, never overwrites new config', ()
     assert.equal(loadConfig(options).last,'legacy');
   } finally { rmSync(home,{recursive:true,force:true}); }
 });
+
+test('opening stopped menu shows the failure reason', () => {
+  const s = initialState(cfg(), {playing:false,message:'giving up: unavailable'});
+  assert.equal(s.message,'giving up: unavailable');
+  assert.match(render(s,{width:64,height:26,color:false}),/Stopped/);
+});

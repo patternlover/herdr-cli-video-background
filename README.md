@@ -256,6 +256,7 @@ Settings live in the plugin config file. Print its path with
 | `target` | Brightness | 5% to 20% | How bright the video is kept. Lower is darker and more readable. |
 | `fps` | Frame rate | 24, 30, 60 | Frames per second sent to the terminal. |
 | `minDim`, `maxDim` | file only | 0 to 1 | Limits for the veil opacity. |
+| `cacheMaxBytes` | file only | bytes; 0 disables | Maximum cached download; default 1073741824 (1 GiB). |
 
 The menu debounces restarts by 600 ms; `set` restarts a playing video immediately.
 Edits to the file apply to the next video you start.
@@ -307,6 +308,15 @@ frame to the terminal. With `"width": 960` the cost roughly halves, and with
 the blur on it looks almost the same.
 
 ## How it works
+
+Cache and failure handling verified: 2026-11-29.
+The first download is also cached privately in the runtime directory. Once
+complete, ffmpeg loops the local file without restarting the downloader.
+`cacheMaxBytes` defaults to 1 GiB (1073741824 bytes); 0 disables caching.
+Downloads over the cap fall back to re-downloading each loop. Caches are removed
+on stop; abandoned caches of dead players are removed on startup. Failures back
+off exponentially; six consecutive attempts without frames stop playback,
+with the reason shown by `status` and when opening the menu.
 
 1. `yt-dlp` downloads the stream and pipes it into `ffmpeg`, which decodes it in
    hardware, scales and crops it to 16:9 and blurs it.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { CHOICES, configFile, loadConfig, saveConfig, setSetting, presetNames, validatePresetName } from "../lib/config.mjs";
 import { openMenu } from "../lib/popup.mjs";
-import { start, stop, runningPid, resolveTty, resolveUrl, logFile, applyIfPlaying } from "../lib/control.mjs";
+import { start, stop, status, resolveTty, resolveUrl, logFile, applyIfPlaying } from "../lib/control.mjs";
 import { menu } from "../lib/menu.mjs";
 const HELP = `herdr-cli-video-background - YouTube video behind the whole herdr window
 
@@ -36,9 +36,7 @@ async function main() {
       const ttyPath = resolveTty(args);
       const cfg = loadConfig();
       const { play } = await import("../lib/player.mjs");
-      const player = play({ ...cfg, url: args[0], ttyPath, logFile: logFile(ttyPath) });
-      process.on("SIGTERM", () => player.stop());
-      process.on("SIGINT", () => player.stop());
+      play({ ...cfg, url: args[0], ttyPath, logFile: logFile(ttyPath) });
       return;
     }
     case "stop": {
@@ -48,10 +46,11 @@ async function main() {
     }
     case "status": {
       const ttyPath = resolveTty(args);
-      const pid = runningPid(ttyPath);
+      const {pid, message} = status(ttyPath);
       const cfg = loadConfig();
       console.log(pid ? `playing on ${ttyPath} (pid ${pid}): ${cfg.last}` : "not running");
       if (pid) console.log(`log: ${logFile(ttyPath)}`);
+      if (message) console.log(message);
       return;
     }
     case "menu":
