@@ -2,12 +2,6 @@
 
 ![Menu](docs/menu.png)
 
-Single-frame menu, minimal preset pills, cancellable move mode, clamped LOOK
-controls, layout, popup deadlines and concurrent edits verified: 2026-11-29.
-Preset previews visually checked at 36 and 64 columns; no live player started.
-Playback and the live popup were checked in herdr 0.9.5 with Ghostty 1.4.0 on
-2026-11-29; `docs/menu.png` is a screenshot of the real popup.
-
 A [herdr](https://herdr.dev) plugin that plays a YouTube video, blurred and
 dimmed, as the background of the whole herdr window: behind every pane, split,
 tab bar and sidebar.
@@ -48,9 +42,7 @@ ffmpeg 9.1 and yt-dlp 2026.11.23.
 herdr plugin install patternlover/herdr-cli-video-background
 ```
 
-This is a private repository: you need read access, and `git` must be able to
-clone it (for example through `gh auth login`). To work on a local checkout,
-use `herdr plugin link /path/to/herdr-cli-video-background` instead.
+To work on a local checkout, use `herdr plugin link /path/to/herdr-cli-video-background` instead.
 
 Add two keybindings to `~/.config/herdr/config.toml`:
 
@@ -176,6 +168,23 @@ node bin/herdr-cli-video-background.mjs stop
 
 After restarting Ghostty, press `prefix+b` then `enter`: the video is bound to
 the terminal it was started on.
+
+## Starter presets
+
+A fresh install comes with seven presets. They are loaded only when there is no
+config yet: delete or rename them freely, they do not come back. All are long
+(1 to 12 hours), 4K and SDR, checked on 2026-11-29. Videos belong to their
+creators and play from YouTube.
+
+| Preset | Video | Channel |
+| --- | --- | --- |
+| Blue sky | [Blue Sky Screensaver, 10 h](https://www.youtube.com/watch?v=1VMI7nffU-Q) | Aerial Earth |
+| Waterfalls | [Waterfalls from Above, 10 h](https://www.youtube.com/watch?v=tu8DoBIOLv8) | Aerial Earth |
+| Misty forest | [Misty Forest Serenity, 1 h](https://www.youtube.com/watch?v=qDYundukhjc) | Frame Focus |
+| Floating in space | [Floating In Space, 8 h](https://www.youtube.com/watch?v=5_Blq9W9cT8) | VISUALDON |
+| Deep space | [Cosmic Relaxation, NASA footage, 8 h](https://www.youtube.com/watch?v=Y_plhk1FUQA) | Nature Relaxation Films |
+| Synthwave sunset | [Calming Ocean Sunset Ambience, 12 h](https://www.youtube.com/watch?v=aSk-D86aOtc) | VISUALDON |
+| Liquid ink | [Abstract Liquid Background, 9 h](https://www.youtube.com/watch?v=hOgVAYpHPCc) | Ambient Escape |
 
 ## Your herdr, Ghostty and pi setup
 
