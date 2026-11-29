@@ -2,7 +2,7 @@
 
 ![Menu](docs/menu.png)
 
-Menu and configuration verified: 2026-11-29. Playback was not re-tested in this update.
+Menu layout and configuration verified: 2026-11-29. Playback was not re-tested in this update.
 
 A [herdr](https://herdr.dev) plugin that plays a YouTube video, blurred and
 dimmed, as the background of the whole herdr window: behind every pane, split,
@@ -72,27 +72,27 @@ Press `prefix+b` (with the default prefix, `ctrl+b` then `b`) to open the
 arrow-navigable popup:
 
 ```text
-╭─ Video background ───────────────────────╮
-│  ● Playing  nebula       1080p · 30 fps  │
-│                                          │
-│  VIDEO                                   │
-│ ▸ Play last video              nebula    │
-│   Play YouTube URL…                      │
-│   Stop                                   │
-│                                          │
-│  PRESETS                                 │
-│   nebula                          ●      │
-│   grass                                  │
-│   Save current as preset…                │
-│                                          │
-│  LOOK                                    │
-│   Quality       ‹ 1080p ›                │
-│   Blur          ‹ ■■■■□□□□  4 ›          │
-│   Brightness    ‹ ■■□□□□□□  10% ›        │
-│   Frame rate    ‹ 30 fps ›               │
-│                                          │
-│  ↑↓ move   ←→ change   ⏎ select   esc    │
-╰──────────────────────────────────────────╯
+╭─ Video background ───────────────────────────────────────╮
+│  ● Playing nebula                        1080p · 30 fps  │
+│                                                          │
+│  VIDEO  ───────────────────────────────────────────────  │
+│   Play last video                                nebula  │
+│   Play YouTube URL…                                      │
+│   Stop                                                   │
+│                                                          │
+│  PRESETS  ─────────────────────────────────────────────  │
+│   nebula  ●                                              │
+│   grass                                                  │
+│   Save current as preset…                                │
+│                                                          │
+│  LOOK  ────────────────────────────────────────────────  │
+│   Quality       ‹ 1080p         ›                        │
+│ ▸ Blur          ‹ ■■■■□□□□    4 ›                        │
+│   Brightness    ‹ ■■□□□□□□  10% ›                        │
+│   Frame rate    ‹ 30 fps        ›                        │
+│                                                          │
+│  ↑↓ move   ←→ change   ⏎ select   esc close              │
+╰──────────────────────────────────────────────────────────╯
 ```
 
 - `↑`/`↓` or `j`/`k` move between selectable rows, wrapping at the ends.
@@ -225,6 +225,23 @@ new config files are never overwritten by migration.
 
 No npm dependencies. Run `npm test` (Node.js 20+). The player in `lib/player.mjs`
 is separate from the pure menu model and injected menu I/O tests.
+
+Generate the colored menu preview without starting herdr or the player:
+
+```sh
+node scripts/render-preview.mjs
+```
+
+Open `docs/menu-preview.html`: it includes LOOK and Play selections at 60
+columns, a 40-column compact view and the centered 70×26 popup. The preview
+converts the actual ANSI output to HTML; the dark green gradient only mimics
+the video background. Install JetBrains Mono (or JetBrainsMono Nerd Font)
+for the reference typography.
+
+`docs/menu.png` is the `?view=look` preview captured at a 572×426 CSS-pixel
+viewport with a device scale factor of 2 (1144×852 PNG), including a small
+margin. Use `?view=play`, `?view=narrow` or `?view=popup` for the other views.
+The README mockup is checked against the real NO_COLOR render by the tests.
 
 ## Cost
 

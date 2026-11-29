@@ -96,6 +96,44 @@ test('render default brightness matches approved two-cell bar and names are trun
   s.cfg.presets = { ['n'.repeat(100)]: s.cfg.last };
   assert.match(render(s,{width:40,height:26,color:false}), /…/);
 });
+test('LOOK controls share opening and closing columns at every supported width', () => {
+  for (let width = 40; width <= 60; width++) {
+    const out = render(at('blur', true), { width, color: false });
+    const controls = out.split('\n').filter(line => line.includes('‹'));
+    assert.equal(controls.length, 4);
+    assert.deepEqual([...new Set(controls.map(line => line.indexOf('‹')))], [18]);
+    assert.equal(new Set(controls.map(line => line.indexOf('›'))).size, 1);
+    for (const line of out.split('\n').filter(Boolean)) assert.equal([...line].length, width);
+  }
+});
+test('playing preset marker stays next to its name, including truncated names', () => {
+  const s = at('preset:nebula', true);
+  assert.match(render(s, { color: false }), /nebula  ●/);
+  s.cfg.presets = { ['n'.repeat(100)]: s.cfg.last };
+  assert.match(render(s, { width: 40, color: false }), /n…  ●/);
+  s.playing = false;
+  assert.doesNotMatch(render(s, { color: false }), /●/);
+});
+test('colored rendering matches plain geometry and highlights hint keys separately', () => {
+  const state = at('blur', true);
+  const colored = render(state, { color: true });
+  assert.equal(colored.replace(/\x1b\[[0-9;]*m/g, ''), render(state, { color: false }));
+  assert.match(colored, /\x1b\[38;2;167;152;215m↑↓\x1b\[0m/);
+  assert.match(colored, /\x1b\[38;2;222;224;225m/);
+});
+test('meters distinguish filled and empty cells without changing their width', () => {
+  const out = render(at('last', true), { color: true });
+  assert.match(out, /\x1b\[38;2;167;152;215m■■■■\x1b\[0m/);
+  assert.match(out, /\x1b\[38;2;126;136;142m□□□□\x1b\[0m/);
+});
+test('wide footer explains escape and secondary columns share a right edge', () => {
+  const out = render(at('last', true), { color: false });
+  assert.match(out, /esc close/);
+  const lines = out.split('\n');
+  const status = lines.find(line => line.includes('Playing'));
+  const last = lines.find(line => line.includes('Play last'));
+  assert.equal(status.indexOf('fps') + 3, last.indexOf('nebula') + 6);
+});
 test('reducer does not mutate its input', () => {
   const s = at('blur',true); const snapshot = structuredClone(s);
   reduce(s,'right'); assert.deepEqual(s,snapshot);
