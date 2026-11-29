@@ -4,8 +4,8 @@
 
 Single-frame menu, inline preset actions, clamped LOOK controls, layout,
 popup deadlines, concurrent edits and isolated PTY rendering verified: 2026-11-29.
-Playback and live popup opening were not re-tested. The HTML preview is current;
-`docs/menu.png` is unchanged because browser capture was unavailable.
+Playback and the live popup were checked in herdr 0.9.5 with Ghostty 1.4.0 on
+2026-11-29; `docs/menu.png` is a screenshot of the real popup.
 
 A [herdr](https://herdr.dev) plugin that plays a YouTube video, blurred and
 dimmed, as the background of the whole herdr window: behind every pane, split,
@@ -281,9 +281,7 @@ converts the actual ANSI output to HTML; the dark green gradient only mimics
 the video background. Install JetBrains Mono (or JetBrainsMono Nerd Font)
 for the reference typography.
 
-`docs/menu.png` remains the earlier capture (not regenerated in this update:
-no browser was available). Only `docs/menu.png` and `docs/menu-preview.html`
-are retained; use `?view=look`, `?view=play`, `?view=actions`, `?view=narrow`
+`docs/menu.png` is a screenshot of the real popup. Use `?view=look`, `?view=play`, `?view=actions`, `?view=narrow`
 or `?view=popup` in the HTML to inspect the updated views.
 The README mockup is checked against the real NO_COLOR render by the tests.
 
