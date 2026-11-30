@@ -310,11 +310,21 @@ The README mockup is checked against the real NO_COLOR render by the tests.
 
 ## Cost
 
-Measured on an Apple M3 Pro with the defaults (1920 px, 30 fps, blur 4): about
-60% of one CPU core in total, split between ffmpeg (about 30%), Ghostty and
-Node. Decoding runs on the GPU. The CPU work is the blur and copying 6 MB per
-frame to the terminal. With `"width": 960` the cost roughly halves, and with
-the blur on it looks almost the same.
+Measured on 2026-11-30 (Apple M3 Pro, Ghostty 1.4, ffmpeg 9.1, 1920 px,
+30 fps, blur off), summed over Ghostty, ffmpeg and Node, as a share of one core:
+
+| | Ghostty in front | Ghostty covered |
+| --- | --- | --- |
+| v1.1.0 | about 67% | about 38% |
+| v1.2.0 | about 48% | about 24% |
+
+The frames on screen are byte-identical; only the path changed. ffmpeg writes
+each frame itself, so Node no longer copies 6 MB per frame (about 20% → under 1%).
+Frames are RGBA, which spares Ghostty an RGB→RGBA conversion per frame.
+ffmpeg runs single-threaded, since decoding is on the GPU anyway.
+What remains is mostly Ghostty uploading and drawing a 1080p texture 30 times a
+second, plus ffmpeg's color conversion and blur. With `"width": 960` the cost
+drops further, and with the blur on it looks almost the same.
 
 ## How it works
 
@@ -329,12 +339,15 @@ with the reason shown by `status` and when opening the menu.
 
 1. `yt-dlp` downloads the stream and pipes it into `ffmpeg`, which decodes it in
    hardware, scales and crops it to 16:9 and blurs it.
-2. The player reads one raw RGB frame per tick, writes it to a temporary file
-   and sends a Kitty graphics command (`t=f`) to the tty of the herdr client,
-   that is, Ghostty itself, not a pane.
+2. ffmpeg writes each RGBA frame to one file in the private runtime directory,
+   atomically (temporary file plus rename), so the terminal never reads a
+   half-written frame. It also pipes a 64×36 thumbnail to the player. Reading
+   one thumbnail per tick paces the decoder. The player then sends a Kitty
+   graphics command (`t=f`, `f=32`) for that file to the tty of the herdr
+   client, that is, Ghostty itself, not a pane.
 3. The image sits at `z < -1073741824`, below cells with a background color,
    and is stretched over the whole window. A second image, a black veil with an
-   alpha computed from the video's average brightness, sits just above it.
+   alpha computed from the thumbnail's average brightness, sits just above it.
 
 ## Troubleshooting
 

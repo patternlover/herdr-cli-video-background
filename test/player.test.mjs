@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { play } from '../lib/player.mjs';
+import { play, LUMA_W, LUMA_H } from '../lib/player.mjs';
 
 function fixture(extra = {}) {
   const dir = fs.mkdtempSync(join(tmpdir(), 'player-test-'));
@@ -20,8 +20,8 @@ function fixture(extra = {}) {
   extra.prepare?.(dir);
   const player=play(options);
   const tick=()=>intervals.findLast(t=>!t.off && t.ms===1000/30).fn();
-  const finish=(code=1, bytes=null)=>{const yt=children.findLast(c=>c.bin==='yt-dlp'); const ff=children.findLast(c=>c.bin==='ffmpeg'); if(bytes){yt.stdout.write(bytes);ff.stdout.write(Buffer.alloc(16*10*3));tick();} yt.stdout.end(); yt.emit('close',code); ff.stdout.end(); ff.emit('close',code); tick();};
-  return {dir,children,timeouts,intervals,logs,out,player,tick,finish,frame(){children.findLast(c=>c.bin==='ffmpeg').stdout.write(Buffer.alloc(16*10*3));tick();},advance(ms){now+=ms;},get exited(){return exited;},cleanup(){player.stop();fs.rmSync(dir,{recursive:true,force:true});}};
+  const finish=(code=1, bytes=null)=>{const yt=children.findLast(c=>c.bin==='yt-dlp'); const ff=children.findLast(c=>c.bin==='ffmpeg'); if(bytes){yt.stdout.write(bytes);ff.stdout.write(Buffer.alloc(LUMA_W*LUMA_H*3));tick();} yt.stdout.end(); yt.emit('close',code); ff.stdout.end(); ff.emit('close',code); tick();};
+  return {dir,children,timeouts,intervals,logs,out,player,tick,finish,frame(){children.findLast(c=>c.bin==='ffmpeg').stdout.write(Buffer.alloc(LUMA_W*LUMA_H*3));tick();},advance(ms){now+=ms;},get exited(){return exited;},cleanup(){player.stop();fs.rmSync(dir,{recursive:true,force:true});}};
 }
 test('complete download loops from a private cache without another downloader', async()=>{
   const f=fixture(); try {
@@ -122,4 +122,29 @@ for(const cap of [0,2]) test(`cache cap ${cap} falls back to downloading and rem
     assert.equal(f.children.filter(c=>c.bin==='yt-dlp').length,2);
     assert.equal(fs.readdirSync(f.dir).filter(n=>n.endsWith('.cache')).length,cap===0?0:1);
   }finally{f.cleanup();}
+});
+test('ffmpeg writes RGBA frames atomically; Node pipes only the thumbnail and sends f=32 for that file',()=>{
+  const writes=[];
+  const f=fixture({prepare(dir){fs.writeFileSync(join(dir,'2147483647.frame'),'stale');fs.writeFileSync(join(dir,'2147483647.frame.tmp'),'stale');}});
+  try {
+    f.out.write=(s,cb)=>{writes.push(s);cb?.();};
+    assert.equal(fs.existsSync(join(f.dir,'2147483647.frame')),false);
+    assert.equal(fs.existsSync(join(f.dir,'2147483647.frame.tmp')),false);
+    const ff=f.children.findLast(c=>c.bin==='ffmpeg'), a=ff.args;
+    const framePath=join(f.dir,`${process.pid}.frame`);
+    assert.equal(a[a.indexOf('-update')-1],'image2');
+    assert.equal(a[a.indexOf('-atomic_writing')+1],'1');
+    assert.equal(a.at(-1),'pipe:1');
+    assert.ok(a.includes(framePath));
+    assert.equal(a[a.indexOf('-pix_fmt')+1],'rgba');
+    f.frame();
+    assert.ok(!writes.some(s=>s.includes('t=f')),'no command before ffmpeg wrote a frame');
+    fs.writeFileSync(framePath,'x'); fs.writeFileSync(`${framePath}.tmp`,'x');
+    f.frame();
+    const cmd=writes.find(s=>s.includes('t=f'));
+    assert.ok(cmd?.includes('f=32'));
+    assert.ok(cmd.includes(Buffer.from(framePath).toString('base64')));
+    f.player.stop();
+    assert.equal(fs.existsSync(framePath),false); assert.equal(fs.existsSync(`${framePath}.tmp`),false);
+  } finally {f.cleanup();}
 });
