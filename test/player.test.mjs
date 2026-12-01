@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { play, LUMA_W, LUMA_H } from '../lib/player.mjs';
+import { play, LUMA_W, LUMA_H, POLL_MS } from '../lib/player.mjs';
 
 function fixture(extra = {}) {
   const dir = fs.mkdtempSync(join(tmpdir(), 'player-test-'));
@@ -19,7 +19,7 @@ function fixture(extra = {}) {
     now:()=>now, exit:()=>{exited=true;}, ...extra};
   extra.prepare?.(dir);
   const player=play(options);
-  const tick=()=>intervals.findLast(t=>!t.off && t.ms===1000/30).fn();
+  const tick=()=>intervals.findLast(t=>!t.off && t.ms===POLL_MS).fn();
   const finish=(code=1, bytes=null)=>{const yt=children.findLast(c=>c.bin==='yt-dlp'); const ff=children.findLast(c=>c.bin==='ffmpeg'); if(bytes){yt.stdout.write(bytes);ff.stdout.write(Buffer.alloc(LUMA_W*LUMA_H*3));tick();} yt.stdout.end(); yt.emit('close',code); ff.stdout.end(); ff.emit('close',code); tick();};
   return {dir,children,timeouts,intervals,logs,out,player,tick,finish,frame(){children.findLast(c=>c.bin==='ffmpeg').stdout.write(Buffer.alloc(LUMA_W*LUMA_H*3));tick();},advance(ms){now+=ms;},get exited(){return exited;},cleanup(){player.stop();fs.rmSync(dir,{recursive:true,force:true});}};
 }
@@ -148,23 +148,24 @@ test('ffmpeg writes RGBA frames atomically; Node pipes only the thumbnail and se
     assert.equal(fs.existsSync(framePath),false); assert.equal(fs.existsSync(`${framePath}.tmp`),false);
   } finally {f.cleanup();}
 });
-test('frames above the source rate are produced once: repeats are skipped, a resize still redraws',()=>{
+test('a new frame file is drawn once, a repeat is not, a resize redraws; ffmpeg paces itself',()=>{
   const writes=[]; let size=[80,24];
   const f=fixture({fps:60}); try {
     f.out.write=(s,cb)=>{writes.push(s);cb?.();};
     f.out._handle={getWindowSize(ws){ws[0]=size[0];ws[1]=size[1];return 0;}};
-    const ff=f.children.findLast(c=>c.bin==='ffmpeg'), graph=ff.args[ff.args.indexOf('-filter_complex')+1];
+    const ff=f.children.findLast(c=>c.bin==='ffmpeg'), a=ff.args, graph=a[a.indexOf('-filter_complex')+1];
     assert.match(graph,/^\[0:v\]fps='min\(60,source_fps\)',/);
-    assert.match(graph,/\[thumb\]fps=60,scale=/);
-    fs.writeFileSync(join(f.dir,`${process.pid}.frame`),'x');
-    const tick=()=>f.intervals.findLast(t=>!t.off && t.ms===1000/60).fn();
-    const thumb=v=>{ff.stdout.write(Buffer.alloc(LUMA_W*LUMA_H*3,v));tick();};
+    assert.equal(a[a.indexOf('-readrate')+1],'1');
+    assert.ok(a.indexOf('-readrate')<a.indexOf('-i'));
+    const framePath=join(f.dir,`${process.pid}.frame`);
     const sends=()=>writes.filter(s=>s.includes('t=f')).length;
-    thumb(1); assert.equal(sends(),1);
-    thumb(1); assert.equal(sends(),1,'repeat skipped');
-    thumb(2); assert.equal(sends(),2);
+    const put=()=>{fs.writeFileSync(`${framePath}.tmp`,'x');fs.renameSync(`${framePath}.tmp`,framePath);};
+    f.tick(); assert.equal(sends(),0,'no file yet');
+    put(); f.tick(); assert.equal(sends(),1);
+    f.tick(); assert.equal(sends(),1,'same file, not redrawn');
+    put(); f.tick(); assert.equal(sends(),2);
     size=[100,30]; f.intervals.find(t=>t.ms===250).fn();
-    thumb(2); assert.equal(sends(),3,'same picture, new window size');
+    f.tick(); assert.equal(sends(),3,'same file, new window size');
     assert.ok(writes.filter(s=>s.includes('t=f')).at(-1).includes('c=101,r=31'));
   } finally {f.cleanup();}
 });

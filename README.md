@@ -314,16 +314,19 @@ Measured on 2026-11-30 and 2026-12-01 (Apple M3 Pro, Ghostty 1.4, ffmpeg 9.1,
 1920 px, a 30 fps YouTube video), summed over Ghostty, ffmpeg and Node, as a
 share of one core:
 
-| Settings | Ghostty | v1.1.0 | v1.2.0 | v1.2.1 |
-| --- | --- | --- | --- | --- |
-| 30 fps, blur off | in front | about 67% | about 48% | about 48% |
-| 30 fps, blur off | covered | about 38% | about 24% | about 24% |
-| 60 fps, blur 4 | covered | about 72% | about 71% | about 45% |
+| Settings | Ghostty | v1.1.0 | v1.2.2 |
+| --- | --- | --- | --- |
+| 30 fps, blur off | in front | about 67% | about 48% |
+| 30 fps, blur off | covered | about 38% | about 24% |
+| 60 fps, blur 4 | covered | about 72% | about 26% |
 
-The frames on screen are byte-identical; only the path changed.
-Above the video's own frame rate, `fps` only repeats frames, so since v1.2.1
-each source frame is blurred, written and drawn once and held for the repeat;
-the log's `fps=` then shows frames actually drawn (29.5 at 60 fps here). ffmpeg writes
+The frames are byte-identical to v1.1.0, and every source frame is drawn
+(30.0 drawn per second for a 30 fps video, measured 2026-12-01).
+v1.2.0 and v1.2.1 drew only about 10 of 30 frames per second, which looked
+like stutter: do not use them.
+Above the video's own frame rate, `fps` only repeats frames, so each source
+frame is blurred, written and drawn once and held for the repeat; the log's
+`fps=` shows frames actually drawn (30 at 60 fps here). ffmpeg writes
 each frame itself, so Node no longer copies 6 MB per frame (about 20% → under 1%).
 Frames are RGBA, which spares Ghostty an RGB→RGBA conversion per frame.
 ffmpeg runs single-threaded, since decoding is on the GPU anyway.
@@ -346,10 +349,11 @@ with the reason shown by `status` and when opening the menu.
    hardware, scales and crops it to 16:9 and blurs it.
 2. ffmpeg writes each RGBA frame to one file in the private runtime directory,
    atomically (temporary file plus rename), so the terminal never reads a
-   half-written frame. It also pipes a 64×36 thumbnail to the player. Reading
-   one thumbnail per tick paces the decoder. The player then sends a Kitty
-   graphics command (`t=f`, `f=32`) for that file to the tty of the herdr
-   client, that is, Ghostty itself, not a pane.
+   half-written frame. ffmpeg reads at the video's own speed (`-readrate 1`).
+   It also pipes a 64×36 thumbnail to the player for the veil. Every 8 ms the
+   player checks the frame file; when a new one is in place (new inode) it
+   sends a Kitty graphics command (`t=f`, `f=32`) for that file to the tty of
+   the herdr client, that is, Ghostty itself, not a pane.
 3. The image sits at `z < -1073741824`, below cells with a background color,
    and is stretched over the whole window. A second image, a black veil with an
    alpha computed from the thumbnail's average brightness, sits just above it.
