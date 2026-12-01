@@ -148,3 +148,23 @@ test('ffmpeg writes RGBA frames atomically; Node pipes only the thumbnail and se
     assert.equal(fs.existsSync(framePath),false); assert.equal(fs.existsSync(`${framePath}.tmp`),false);
   } finally {f.cleanup();}
 });
+test('frames above the source rate are produced once: repeats are skipped, a resize still redraws',()=>{
+  const writes=[]; let size=[80,24];
+  const f=fixture({fps:60}); try {
+    f.out.write=(s,cb)=>{writes.push(s);cb?.();};
+    f.out._handle={getWindowSize(ws){ws[0]=size[0];ws[1]=size[1];return 0;}};
+    const ff=f.children.findLast(c=>c.bin==='ffmpeg'), graph=ff.args[ff.args.indexOf('-filter_complex')+1];
+    assert.match(graph,/^\[0:v\]fps='min\(60,source_fps\)',/);
+    assert.match(graph,/\[thumb\]fps=60,scale=/);
+    fs.writeFileSync(join(f.dir,`${process.pid}.frame`),'x');
+    const tick=()=>f.intervals.findLast(t=>!t.off && t.ms===1000/60).fn();
+    const thumb=v=>{ff.stdout.write(Buffer.alloc(LUMA_W*LUMA_H*3,v));tick();};
+    const sends=()=>writes.filter(s=>s.includes('t=f')).length;
+    thumb(1); assert.equal(sends(),1);
+    thumb(1); assert.equal(sends(),1,'repeat skipped');
+    thumb(2); assert.equal(sends(),2);
+    size=[100,30]; f.intervals.find(t=>t.ms===250).fn();
+    thumb(2); assert.equal(sends(),3,'same picture, new window size');
+    assert.ok(writes.filter(s=>s.includes('t=f')).at(-1).includes('c=101,r=31'));
+  } finally {f.cleanup();}
+});

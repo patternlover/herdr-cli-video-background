@@ -310,15 +310,20 @@ The README mockup is checked against the real NO_COLOR render by the tests.
 
 ## Cost
 
-Measured on 2026-11-30 (Apple M3 Pro, Ghostty 1.4, ffmpeg 9.1, 1920 px,
-30 fps, blur off), summed over Ghostty, ffmpeg and Node, as a share of one core:
+Measured on 2026-11-30 and 2026-12-01 (Apple M3 Pro, Ghostty 1.4, ffmpeg 9.1,
+1920 px, a 30 fps YouTube video), summed over Ghostty, ffmpeg and Node, as a
+share of one core:
 
-| | Ghostty in front | Ghostty covered |
-| --- | --- | --- |
-| v1.1.0 | about 67% | about 38% |
-| v1.2.0 | about 48% | about 24% |
+| Settings | Ghostty | v1.1.0 | v1.2.0 | v1.2.1 |
+| --- | --- | --- | --- | --- |
+| 30 fps, blur off | in front | about 67% | about 48% | about 48% |
+| 30 fps, blur off | covered | about 38% | about 24% | about 24% |
+| 60 fps, blur 4 | covered | about 72% | about 71% | about 45% |
 
-The frames on screen are byte-identical; only the path changed. ffmpeg writes
+The frames on screen are byte-identical; only the path changed.
+Above the video's own frame rate, `fps` only repeats frames, so since v1.2.1
+each source frame is blurred, written and drawn once and held for the repeat;
+the log's `fps=` then shows frames actually drawn (29.5 at 60 fps here). ffmpeg writes
 each frame itself, so Node no longer copies 6 MB per frame (about 20% → under 1%).
 Frames are RGBA, which spares Ghostty an RGB→RGBA conversion per frame.
 ffmpeg runs single-threaded, since decoding is on the GPU anyway.
