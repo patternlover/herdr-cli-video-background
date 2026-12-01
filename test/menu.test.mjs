@@ -31,7 +31,7 @@ test('cursor skips disabled rows and wraps', () => {
   s = key(s, 'down'); assert.equal(rows(s)[s.cursor].id, 'url');
   s = key(s, 'up'); assert.equal(rows(s)[s.cursor].id, 'fps');
 });
-for (const [id, field, first, last] of [['quality','width',1280,3840],['blur','blur',0,8],['brightness','target',0.05,0.2],['fps','fps',24,60]]) {
+for (const [id, field, first, last] of [['quality','width',1280,1920],['blur','blur',0,8],['brightness','target',0.05,0.2],['fps','fps',24,60]]) {
   test(`${id} steps both ways and clamps`, () => {
     let s = at(id); s.cfg[field] = first;
     s = key(s, 'left'); assert.equal(s.cfg[field], first);

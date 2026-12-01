@@ -11,7 +11,7 @@ Usage:
   herdr-cli-video-background stop                 stop the video
   herdr-cli-video-background status               show what is playing
   herdr-cli-video-background menu                 arrow-key menu (the prefix+b popup)
-  herdr-cli-video-background set <name> <value>   quality 720p|1080p|1440p|4K, blur 0-8,
+  herdr-cli-video-background set <name> <value>   quality 720p|1080p, blur 0-8,
                                               brightness 5%-20%, fps 24|30|60
   herdr-cli-video-background save <name> [url]    save a preset (default: last video)
   herdr-cli-video-background rm <name>            delete a preset

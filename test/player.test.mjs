@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { play, LUMA_W, LUMA_H, POLL_MS } from '../lib/player.mjs';
+import { play, LUMA_W, LUMA_H, POLL_MS, LOCK_POLL_MS, MAX_WIDTH, screenLocked } from '../lib/player.mjs';
 
 function fixture(extra = {}) {
   const dir = fs.mkdtempSync(join(tmpdir(), 'player-test-'));
@@ -14,7 +14,7 @@ function fixture(extra = {}) {
   const out = new EventEmitter(); out.write = (_s, cb) => { cb?.(); }; out.columns=80; out.rows=24;
   const options = {url:'https://youtu.be/test', ttyPath:'/unused', width:16, runtimeDir:dir, out,
     fs:{...fs, appendFileSync:(_p,s)=>logs.push(s)}, logFile:'fake',
-    spawn(bin,args) { const c = new EventEmitter(); c.bin=bin; c.args=args; c.stdout=new PassThrough(); c.stderr=new PassThrough(); c.stdin=new PassThrough(); c.kill=()=>{c.killed=true;}; children.push(c); return c; },
+    spawn(bin,args) { const c = new EventEmitter(); c.bin=bin; c.args=args; c.stdout=new PassThrough(); c.stderr=new PassThrough(); c.stdin=new PassThrough(); c.kill=(sig)=>{(c.signals??=[]).push(sig??'SIGTERM'); if(!sig||sig==='SIGTERM') c.killed=true;}; children.push(c); return c; },
     timers:{setInterval(fn,ms){ const t={fn,ms}; intervals.push(t); return t; },clearInterval(t){if(t)t.off=true;},setTimeout(fn,ms){const t={fn,ms};timeouts.push(t);return t;},clearTimeout(t){if(t)t.off=true;}},
     now:()=>now, exit:()=>{exited=true;}, ...extra};
   extra.prepare?.(dir);
@@ -167,5 +167,44 @@ test('a new frame file is drawn once, a repeat is not, a resize redraws; ffmpeg 
     size=[100,30]; f.intervals.find(t=>t.ms===250).fn();
     f.tick(); assert.equal(sends(),3,'same file, new window size');
     assert.ok(writes.filter(s=>s.includes('t=f')).at(-1).includes('c=101,r=31'));
+  } finally {f.cleanup();}
+});
+
+test('a locked screen freezes ffmpeg and yt-dlp and draws nothing; unlock resumes; stop wakes them to exit',()=>{
+  const writes=[]; let locked=false;
+  const f=fixture({lockProbe:cb=>cb(locked)}); try {
+    f.out.write=(s,cb)=>{writes.push(s);cb?.();};
+    const [yt,ff]=f.children, lock=f.intervals.find(t=>t.ms===LOCK_POLL_MS);
+    const framePath=join(f.dir,`${process.pid}.frame`);
+    const put=()=>{fs.writeFileSync(`${framePath}.tmp`,'x');fs.renameSync(`${framePath}.tmp`,framePath);};
+    const sends=()=>writes.filter(s=>s.includes('t=f')).length;
+    lock.fn(); assert.equal(ff.signals,undefined,'unlocked: nothing sent');
+    locked=true; lock.fn();
+    assert.deepEqual(ff.signals,['SIGSTOP']); assert.deepEqual(yt.signals,['SIGSTOP']);
+    lock.fn(); assert.deepEqual(ff.signals,['SIGSTOP'],'no repeated signal');
+    put(); f.tick(); assert.equal(sends(),0,'paused: no frame drawn');
+    locked=false; lock.fn();
+    assert.deepEqual(ff.signals,['SIGSTOP','SIGCONT']);
+    f.tick(); assert.equal(sends(),1);
+    locked=true; lock.fn(); f.player.stop();
+    assert.deepEqual(ff.signals,['SIGSTOP','SIGCONT','SIGSTOP','SIGTERM','SIGCONT']);
+    assert.ok(lock.off);
+  } finally {f.cleanup();}
+});
+test('screenLocked reads CGSSessionScreenIsLocked from ioreg',()=>{
+  const plist=v=>`<dict><key>CGSSessionScreenIsLocked</key>\n\t<${v}/><key>x</key></dict>`;
+  const seen=[]; const run=out=>(bin,args,_o,cb)=>{seen.push([bin,...args].join(' '));cb(null,out);};
+  screenLocked(v=>assert.equal(v,true),run(plist('true')));
+  screenLocked(v=>assert.equal(v,false),run(plist('false')));
+  screenLocked(v=>assert.equal(v,false),run('<dict></dict>'));
+  screenLocked(v=>assert.equal(v,false),(b,a,o,cb)=>cb(new Error('no ioreg')));
+  assert.equal(seen[0],'ioreg -n Root -d1 -a');
+});
+test('frames are never wider than 1080p, whatever the config says',()=>{
+  const f=fixture({width:3840}); try {
+    const ff=f.children.findLast(c=>c.bin==='ffmpeg'), graph=ff.args[ff.args.indexOf('-filter_complex')+1];
+    assert.equal(MAX_WIDTH,1920);
+    assert.match(graph,/scale=1920:1080:/);
+    assert.ok(!graph.includes('3840'));
   } finally {f.cleanup();}
 });

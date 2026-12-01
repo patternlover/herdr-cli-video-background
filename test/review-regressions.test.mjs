@@ -112,3 +112,15 @@ test('hanging fallback is killed and reports a nonzero clear failure',()=>{
     assert.equal(result.error,undefined); assert.equal(result.status,1); assert.match(result.stderr,/Failed to open menu/i);
   } finally {rmSync(dir,{recursive:true,force:true});}
 });
+test('configs saved with 1440p or 4K load as 1080p; set quality rejects them',async()=>{
+  const { loadConfig } = await import('../lib/config.mjs');
+  const dir=mkdtempSync(join(tmpdir(),'quality-cap-')); const opts={home:dir,env:{HERDR_PLUGIN_CONFIG_DIR:dir},queryHerdr:false};
+  try {
+    for (const [saved, loaded] of [[3840,1920],[2560,1920],[1920,1920],[1280,1280],['x',1920]]) {
+      writeFileSync(join(dir,'config.json'),JSON.stringify({width:saved,presets:{}}));
+      assert.equal(loadConfig(opts).width,loaded);
+    }
+    const r=spawnSync(process.execPath,[cli.pathname,'set','quality','4K'],{env:{...process.env,HERDR_PLUGIN_CONFIG_DIR:dir},encoding:'utf8'});
+    assert.notEqual(r.status,0); assert.match(r.stderr,/720p or 1080p/);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});

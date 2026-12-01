@@ -18,6 +18,8 @@ show up in Mission Control and needs no window transparency.
   the same contrast on bright and dark scenes.
 - Follows window resizes, loops the video, stops by itself when the window
   closes.
+- Pauses while the screen is locked: ffmpeg and yt-dlp are frozen, so a
+  locked Mac spends no CPU on it.
 
 Tested on 2026-11-28 with macOS 26.5, Ghostty 1.4.0, herdr 0.9.5, Node 26,
 ffmpeg 9.1 and yt-dlp 2026.11.23.
@@ -159,7 +161,7 @@ Everything also works from a shell, run from the plugin root (the
 node bin/herdr-cli-video-background.mjs start 'https://www.youtube.com/watch?v=FQoNuiPV4Qo'
 node bin/herdr-cli-video-background.mjs save nebula  # save last video as a preset
 node bin/herdr-cli-video-background.mjs start nebula
-node bin/herdr-cli-video-background.mjs set quality 1440p
+node bin/herdr-cli-video-background.mjs set quality 720p
 node bin/herdr-cli-video-background.mjs set brightness 7%
 node bin/herdr-cli-video-background.mjs stop
 ```
@@ -260,7 +262,7 @@ Settings live in the plugin config file. Print its path with
 
 | Key | Menu | Values | Meaning |
 | --- | --- | --- | --- |
-| `width` | Quality | 720p, 1080p, 1440p, 4K | Frame size. The source stream follows it. 720p costs about half of 1080p; with blur on they look almost the same. |
+| `width` | Quality | 720p, 1080p | Frame size. The source stream follows it. 720p costs less than 1080p; with blur on they look almost the same. 1080p is the maximum: YouTube's H.264 streams stop there, so 1440p and 4K were CPU upscales of the 1080p video. Older configs with 1440p or 4K load as 1080p. |
 | `blur` | Blur | off, 2, 4, 6, 8 | Blur radius in frame pixels. |
 | `target` | Brightness | 5% to 20% | How bright the video is kept. Lower is darker and more readable. |
 | `fps` | Frame rate | 24, 30, 60 | Frames per second sent to the terminal. |
