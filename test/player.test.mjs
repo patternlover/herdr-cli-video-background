@@ -5,14 +5,14 @@ import { PassThrough } from 'node:stream';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { play, LUMA_W, LUMA_H, POLL_MS, FOCUS_POLL_MS, MAX_WIDTH, frontPid, terminalAppPid } from '../lib/player.mjs';
+import { play, LUMA_W, LUMA_H, POLL_MS, FOCUS_POLL_MS, MAX_WIDTH, VIS_POLL_MS, frontPid, terminalAppPid, watchVisibility } from '../lib/player.mjs';
 
 function fixture(extra = {}) {
   const dir = fs.mkdtempSync(join(tmpdir(), 'player-test-'));
   const children = [], timeouts = [], intervals = [], logs = [];
   let now = 0, exited = false;
   const out = new EventEmitter(); out.write = (_s, cb) => { cb?.(); }; out.columns=80; out.rows=24;
-  const options = {url:'https://youtu.be/test', ttyPath:'/unused', width:16, runtimeDir:dir, out, frontPid:null,
+  const options = {url:'https://youtu.be/test', ttyPath:'/unused', width:16, runtimeDir:dir, out, frontPid:null, visibility:null,
     fs:{...fs, appendFileSync:(_p,s)=>logs.push(s)}, logFile:'fake',
     spawn(bin,args) { const c = new EventEmitter(); c.bin=bin; c.args=args; c.stdout=new PassThrough(); c.stderr=new PassThrough(); c.stdin=new PassThrough(); c.kill=(sig)=>{(c.signals??=[]).push(sig??'SIGTERM'); if(!sig||sig==='SIGTERM') c.killed=true;}; children.push(c); return c; },
     timers:{setInterval(fn,ms){ const t={fn,ms}; intervals.push(t); return t; },clearInterval(t){if(t)t.off=true;},setTimeout(fn,ms){const t={fn,ms};timeouts.push(t);return t;},clearTimeout(t){if(t)t.off=true;}},
@@ -214,4 +214,52 @@ test('frames are never wider than 1080p, whatever the config says',()=>{
     assert.match(graph,/scale=1920:1080:/);
     assert.ok(!graph.includes('3840'));
   } finally {f.cleanup();}
+});
+
+test('a visible terminal keeps playing even unfocused; a hidden one pauses; helper failure falls back to the front app',()=>{
+  let handlers=null, stopped=false, front=7;
+  const f=fixture({terminalPid:42, frontPid:cb=>cb(front), visibility:(pid,h)=>{assert.equal(pid,42);handlers=h;return {stop(){stopped=true;}};}});
+  try {
+    const ff=f.children.findLast(c=>c.bin==='ffmpeg');
+    assert.equal(f.intervals.some(t=>t.ms===FOCUS_POLL_MS),false,'no front-app polling while the helper works');
+    handlers.onChange(true); assert.equal(ff.signals,undefined);
+    handlers.onChange(false); assert.deepEqual(ff.signals,['SIGSTOP']);
+    handlers.onChange(true); assert.deepEqual(ff.signals,['SIGSTOP','SIGCONT']);
+    handlers.onChange(false);
+    handlers.onFail('helper exit 1');
+    assert.deepEqual(ff.signals,['SIGSTOP','SIGCONT','SIGSTOP','SIGCONT'],'failure resumes playback');
+    const poll=f.intervals.find(t=>t.ms===FOCUS_POLL_MS); assert.ok(poll,'falls back to front-app polling');
+    poll.fn(); assert.equal(ff.signals.at(-1),'SIGSTOP');
+    assert.ok(f.logs.some(l=>l.includes('visibility helper unavailable (helper exit 1)')));
+    f.player.stop(); assert.ok(stopped);
+  } finally {f.cleanup();}
+});
+function fakeProc(){ const c=new EventEmitter(); c.stdout=new PassThrough(); c.stderr=new PassThrough(); c.kill=()=>{c.killed=true;}; return c; }
+test('watchVisibility builds the helper once, then streams 1/0 changes',async()=>{
+  const root=fs.mkdtempSync(join(tmpdir(),'vis-')); fs.mkdirSync(join(root,'lib'));
+  fs.writeFileSync(join(root,'lib','visibility.swift'),'//');
+  const calls=[], seen=[], procs=[];
+  const spawn=(bin,args)=>{calls.push([bin,...args]); const c=fakeProc(); procs.push(c); return c;};
+  try {
+    const w=watchVisibility(42,{onChange:v=>seen.push(v),onFail:e=>seen.push('fail '+e)},{spawn,root});
+    assert.equal(calls[0][0],'swiftc'); const tmp=calls[0][3];
+    fs.writeFileSync(tmp,'bin'); procs[0].emit('exit',0);
+    assert.deepEqual(calls[1],[join(root,'.build','visibility'),'42',String(VIS_POLL_MS)]);
+    procs[1].stdout.write('1\n0'); procs[1].stdout.write('\n1\n');
+    await new Promise(r=>setImmediate(r));
+    assert.deepEqual(seen,[true,false,true]);
+    w.stop(); assert.ok(procs[1].killed); procs[1].emit('exit',null); assert.deepEqual(seen,[true,false,true],'no failure after stop');
+    calls.length=0;
+    watchVisibility(42,{onChange(){},onFail(){}},{spawn,root}).stop();
+    assert.equal(calls[0][0],join(root,'.build','visibility'),'fresh binary is not rebuilt');
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
+});
+test('watchVisibility reports a missing or failing swiftc once',()=>{
+  const root=fs.mkdtempSync(join(tmpdir(),'vis-')); fs.mkdirSync(join(root,'lib')); fs.writeFileSync(join(root,'lib','visibility.swift'),'//');
+  const fails=[]; let cc;
+  try {
+    watchVisibility(42,{onChange(){},onFail:e=>fails.push(e)},{root,spawn:()=>(cc=fakeProc())});
+    cc.stderr.write('error: boom\n'); cc.emit('error',new Error('spawn swiftc ENOENT')); cc.emit('exit',1);
+    assert.equal(fails.length,1); assert.match(fails[0],/swiftc: spawn swiftc ENOENT/);
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
 });

@@ -18,9 +18,11 @@ show up in Mission Control and needs no window transparency.
   the same contrast on bright and dark scenes.
 - Follows window resizes, loops the video, stops by itself when the window
   closes.
-- Pauses while another app is in front or the screen is locked: ffmpeg and
-  yt-dlp are frozen and the last frame stays, so a video you cannot see costs
-  no CPU. It resumes within a second when the terminal is in front again.
+- Pauses only when you cannot see it: terminal window covered, minimized,
+  hidden, on another Space, display asleep or screen locked. ffmpeg and
+  yt-dlp are frozen and the last frame stays. A terminal that is visible but
+  not focused keeps playing: on a second display, or after clicking the
+  desktop. It resumes within half a second.
 
 Tested on 2026-11-28 with macOS 26.5, Ghostty 1.4.0, herdr 0.9.5, Node 26,
 ffmpeg 9.1 and yt-dlp 2026.11.23.
@@ -38,6 +40,11 @@ ffmpeg 9.1 and yt-dlp 2026.11.23.
   ```sh
   brew install node ffmpeg yt-dlp
   ```
+
+- Optional, for pausing only when the terminal cannot be seen: `swiftc`, from
+  the Xcode Command Line Tools (`xcode-select --install`). The first video
+  compiles a small helper into `.build/` of the plugin (about 2 seconds).
+  Without it, the video pauses whenever another app is in front.
 
 ## Install
 
@@ -269,7 +276,7 @@ Settings live in the plugin config file. Print its path with
 | `fps` | Frame rate | 24 fps, 30 fps, video | Highest rate sent to the terminal. A video never plays faster than its own rate: with 30 fps, a 60 fps video plays at 30; with video (stored as 60), a 30 fps video plays at 30 and a 60 fps one at 60. |
 | `minDim`, `maxDim` | file only | 0 to 1 | Limits for the veil opacity. |
 | `cacheMaxBytes` | file only | bytes; 0 disables | Maximum cached download; default 1073741824 (1 GiB). |
-| `pauseInBackground` | file only | true, false | Pause while another app is in front or the screen is locked; default true. |
+| `pauseInBackground` | file only | true, false | Pause while no terminal window can be seen; default true. |
 
 The menu debounces restarts by 600 ms; `set` restarts a playing video immediately.
 Edits to the file apply to the next video you start.
@@ -339,9 +346,10 @@ Examples at 1080p with Ghostty in front: 30 fps video, blur 6, 30 fps:
   frame size. RGBA frames spare it an RGB->RGBA conversion.
 - Every video frame is drawn: at least 98% of the video's frames per second
   in every run. Frames are never repeated to reach a rate the video lacks.
-- In the background (another app in front, or the screen locked) ffmpeg and
-  Ghostty drop to 0% and Node to about 0.4%. This is where most time is spent
-  on a working day, so it is the largest saving.
+- While the terminal cannot be seen (covered, minimized, other Space,
+  screen locked) ffmpeg and Ghostty drop to 0% and Node to about 0.4%; the
+  visibility helper costs about 0.07% (2026-12-02). This is where most time is
+  spent on a working day, so it is the largest saving.
 
 Earlier measurements: a 1440p or 4K frame from YouTube's 1080p H.264 stream
 cost ffmpeg 54-97% of a core alone (now capped at 1080p). v1.2.0 and v1.2.1
@@ -365,8 +373,10 @@ with the reason shown by `status` and when opening the menu.
 2. ffmpeg writes each RGBA frame to one file in the private runtime directory,
    atomically (temporary file plus rename), so the terminal never reads a
    half-written frame. ffmpeg reads at the video's own speed (`-readrate 1`),
-   never above it (`fps=min(N,source_fps)`), and is frozen (SIGSTOP) while the
-   terminal is not the front app; lsappinfo is checked once a second.
+   never above it (`fps=min(N,source_fps)`), and is frozen (SIGSTOP) while no
+   terminal window can be seen. A helper (`lib/visibility.swift`) checks the
+   on-screen window list twice a second: owner, layer and bounds only, so no
+   Screen Recording permission is needed.
    It also pipes a 64×36 thumbnail to the player for the veil. Every 8 ms the
    player checks the frame file; when a new one is in place (new inode) it
    sends a Kitty graphics command (`t=f`, `f=32`) for that file to the tty of
