@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { DEFAULTS, loadConfig, saveConfig } from '../lib/config.mjs';
+import { DEFAULTS, loadConfig, saveConfig, CHOICES } from '../lib/config.mjs';
+const CHOICES_FPS = () => CHOICES.fps;
 import { initialState, reduce, rows, render } from '../lib/menu-model.mjs';
 import { resolveUrl } from '../lib/control.mjs';
 import { openMenu } from '../lib/popup.mjs';
@@ -122,5 +123,14 @@ test('configs saved with 1440p or 4K load as 1080p; set quality rejects them',as
     }
     const r=spawnSync(process.execPath,[cli.pathname,'set','quality','4K'],{env:{...process.env,HERDR_PLUGIN_CONFIG_DIR:dir},encoding:'utf8'});
     assert.notEqual(r.status,0); assert.match(r.stderr,/720p or 1080p/);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+test('frame rate 60 is shown as the video rate and set by "video"',()=>{
+  assert.deepEqual(CHOICES_FPS().values.map(CHOICES_FPS().label),['24 fps','30 fps','video']);
+  const dir=mkdtempSync(join(tmpdir(),'fps-video-'));
+  try {
+    const r=spawnSync(process.execPath,[cli.pathname,'set','fps','video'],{env:{...process.env,HOME:dir,HERDR_PLUGIN_CONFIG_DIR:dir,HERDR_BIN_PATH:'/nonexistent-test-herdr'},encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+    assert.equal(JSON.parse(readFileSync(join(dir,'config.json'),'utf8')).fps,60);
   } finally { rmSync(dir,{recursive:true,force:true}); }
 });

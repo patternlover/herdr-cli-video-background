@@ -5,14 +5,14 @@ import { PassThrough } from 'node:stream';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { play, LUMA_W, LUMA_H, POLL_MS, LOCK_POLL_MS, MAX_WIDTH, screenLocked } from '../lib/player.mjs';
+import { play, LUMA_W, LUMA_H, POLL_MS, FOCUS_POLL_MS, MAX_WIDTH, frontPid, terminalAppPid } from '../lib/player.mjs';
 
 function fixture(extra = {}) {
   const dir = fs.mkdtempSync(join(tmpdir(), 'player-test-'));
   const children = [], timeouts = [], intervals = [], logs = [];
   let now = 0, exited = false;
   const out = new EventEmitter(); out.write = (_s, cb) => { cb?.(); }; out.columns=80; out.rows=24;
-  const options = {url:'https://youtu.be/test', ttyPath:'/unused', width:16, runtimeDir:dir, out,
+  const options = {url:'https://youtu.be/test', ttyPath:'/unused', width:16, runtimeDir:dir, out, frontPid:null,
     fs:{...fs, appendFileSync:(_p,s)=>logs.push(s)}, logFile:'fake',
     spawn(bin,args) { const c = new EventEmitter(); c.bin=bin; c.args=args; c.stdout=new PassThrough(); c.stderr=new PassThrough(); c.stdin=new PassThrough(); c.kill=(sig)=>{(c.signals??=[]).push(sig??'SIGTERM'); if(!sig||sig==='SIGTERM') c.killed=true;}; children.push(c); return c; },
     timers:{setInterval(fn,ms){ const t={fn,ms}; intervals.push(t); return t; },clearInterval(t){if(t)t.off=true;},setTimeout(fn,ms){const t={fn,ms};timeouts.push(t);return t;},clearTimeout(t){if(t)t.off=true;}},
@@ -170,35 +170,42 @@ test('a new frame file is drawn once, a repeat is not, a resize redraws; ffmpeg 
   } finally {f.cleanup();}
 });
 
-test('a locked screen freezes ffmpeg and yt-dlp and draws nothing; unlock resumes; stop wakes them to exit',()=>{
-  const writes=[]; let locked=false;
-  const f=fixture({lockProbe:cb=>cb(locked)}); try {
+test('another app in front (or the lock screen) freezes ffmpeg and yt-dlp; back in front resumes; stop wakes them to exit',()=>{
+  const writes=[]; let front=42;
+  const f=fixture({frontPid:cb=>cb(front),terminalPid:42}); try {
     f.out.write=(s,cb)=>{writes.push(s);cb?.();};
-    const [yt,ff]=f.children, lock=f.intervals.find(t=>t.ms===LOCK_POLL_MS);
+    const [yt,ff]=f.children, poll=f.intervals.find(t=>t.ms===FOCUS_POLL_MS);
     const framePath=join(f.dir,`${process.pid}.frame`);
     const put=()=>{fs.writeFileSync(`${framePath}.tmp`,'x');fs.renameSync(`${framePath}.tmp`,framePath);};
     const sends=()=>writes.filter(s=>s.includes('t=f')).length;
-    lock.fn(); assert.equal(ff.signals,undefined,'unlocked: nothing sent');
-    locked=true; lock.fn();
+    poll.fn(); assert.equal(ff.signals,undefined,'terminal in front: nothing sent');
+    front=7; poll.fn();
     assert.deepEqual(ff.signals,['SIGSTOP']); assert.deepEqual(yt.signals,['SIGSTOP']);
-    lock.fn(); assert.deepEqual(ff.signals,['SIGSTOP'],'no repeated signal');
+    poll.fn(); assert.deepEqual(ff.signals,['SIGSTOP'],'no repeated signal');
+    front=null; poll.fn(); assert.deepEqual(ff.signals,['SIGSTOP'],'unknown front app changes nothing');
     put(); f.tick(); assert.equal(sends(),0,'paused: no frame drawn');
-    locked=false; lock.fn();
+    front=42; poll.fn();
     assert.deepEqual(ff.signals,['SIGSTOP','SIGCONT']);
     f.tick(); assert.equal(sends(),1);
-    locked=true; lock.fn(); f.player.stop();
+    front=7; poll.fn(); f.player.stop();
     assert.deepEqual(ff.signals,['SIGSTOP','SIGCONT','SIGSTOP','SIGTERM','SIGCONT']);
-    assert.ok(lock.off);
+    assert.ok(poll.off);
   } finally {f.cleanup();}
 });
-test('screenLocked reads CGSSessionScreenIsLocked from ioreg',()=>{
-  const plist=v=>`<dict><key>CGSSessionScreenIsLocked</key>\n\t<${v}/><key>x</key></dict>`;
-  const seen=[]; const run=out=>(bin,args,_o,cb)=>{seen.push([bin,...args].join(' '));cb(null,out);};
-  screenLocked(v=>assert.equal(v,true),run(plist('true')));
-  screenLocked(v=>assert.equal(v,false),run(plist('false')));
-  screenLocked(v=>assert.equal(v,false),run('<dict></dict>'));
-  screenLocked(v=>assert.equal(v,false),(b,a,o,cb)=>cb(new Error('no ioreg')));
-  assert.equal(seen[0],'ioreg -n Root -d1 -a');
+test('pauseInBackground false, or an unknown terminal, never polls the front app',()=>{
+  for (const extra of [{pauseInBackground:false,terminalPid:42},{terminalPid:null}]) {
+    let calls=0; const f=fixture({frontPid:cb=>{calls++;cb(7);},...extra});
+    try { assert.equal(f.intervals.some(t=>t.ms===FOCUS_POLL_MS),false); assert.equal(calls,0); } finally {f.cleanup();}
+  }
+});
+test('frontPid and terminalAppPid parse lsappinfo and ps',()=>{
+  frontPid(p=>assert.equal(p,16169),(b,a,o,cb)=>{assert.equal(b,'/bin/sh');cb(null,'"pid"=16169\n');});
+  frontPid(p=>assert.equal(p,null),(b,a,o,cb)=>cb(new Error('x')));
+  const ps=['    1     0 ??      ','16169     1 ??      ','52353 16169 ttys003 ','52358 52353 ttys003 ','52457 52358 ttys003 ',' 900     1 ttys009 '].join('\n');
+  assert.equal(terminalAppPid('/dev/ttys003',()=>ps),16169);
+  assert.equal(terminalAppPid('/dev/ttys009',()=>ps),900);
+  assert.equal(terminalAppPid('/dev/ttys004',()=>ps),null);
+  assert.equal(terminalAppPid('/dev/ttys003',()=>{throw new Error('no ps');}),null);
 });
 test('frames are never wider than 1080p, whatever the config says',()=>{
   const f=fixture({width:3840}); try {
